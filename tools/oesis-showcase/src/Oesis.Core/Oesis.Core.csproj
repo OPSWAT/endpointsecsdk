@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The reusable part: everything needed to call the OESIS SDK, with no UI code
+       and no dependencies beyond the .NET base library. -->
+  <PropertyGroup>
+    <RootNamespace>Oesis.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

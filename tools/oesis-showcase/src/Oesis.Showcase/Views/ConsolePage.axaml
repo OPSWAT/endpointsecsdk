@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:core="using:Oesis.Core"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.ConsolePage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,130,Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="DEVELOPER" Classes="eyebrow" />
+      <TextBlock Text="Console" Classes="title" />
+      <TextBlock Text="Choose a category, a method and an application, then run it. The request is written for you and can be edited before it is sent to wa_api_invoke."
+                 Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Category: the SDK module the method belongs to -->
+    <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,12">
+      <TextBlock Classes="label"><Run Text="CATEGORY  ·  " /><Run Text="{Binding ConsoleMethodCount}" /></TextBlock>
+      <ListBox Classes="segments" ItemsSource="{Binding ConsoleCategories}" SelectedItem="{Binding ConsoleCategory}">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+      </ListBox>
+    </StackPanel>
+
+    <!-- Method and application pickers -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,16,*,16,Auto">
+      <StackPanel Grid.Column="0" Spacing="6">
+        <TextBlock Text="METHOD" Classes="label" />
+        <ComboBox ItemsSource="{Binding ConsoleMethods}" SelectedItem="{Binding ConsoleMethod}"
+                  HorizontalAlignment="Stretch" MaxDropDownHeight="420" CornerRadius="8">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="core:SdkMethod">
+              <TextBlock Text="{Binding Label}" Classes="code" FontSize="13" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="6">
+        <TextBlock Text="APPLICATION" Classes="label" />
+        <ComboBox ItemsSource="{Binding ConsoleApplications}" SelectedItem="{Binding ConsoleProduct}"
+                  HorizontalAlignment="Stretch" MaxDropDownHeight="420" CornerRadius="8"
+                  IsEnabled="{Binding ConsoleMethod.NeedsSignature}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProductRow">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <Button Grid.Column="4" Classes="primary" Content="Run" Command="{Binding SendCommand}"
+              VerticalAlignment="Bottom" MinWidth="90" HorizontalContentAlignment="Center" />
+    </Grid>
+
+    <StackPanel Grid.Row="3" Margin="0,8,0,12" Spacing="8">
+      <TextBlock Text="{Binding ConsolePurpose}" Classes="muted" TextWrapping="Wrap" />
+      <DockPanel>
+        <CheckBox DockPanel.Dock="Right" Content="Only methods this application supports" IsChecked="{Binding ConsoleOnlySupportedMethods}"
+                  Margin="16,0,0,0" ToolTip.Tip="Limit the method list to what the support chart says the chosen application answers" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding ConsoleSupportNote}" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding ConsoleAdminNote}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </DockPanel>
+      <HyperlinkButton Content="{Binding ConsoleDocumentationLabel}" NavigateUri="{Binding ConsoleDocumentation}" Padding="0" />
+
+      <!-- Asked before a method that is not read-only is sent -->
+      <Border BorderBrush="{x:Static app:Palette.Warning}" BorderThickness="1" CornerRadius="8" Padding="12,8"
+              IsVisible="{Binding ConsoleConfirming}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="{Binding ConsoleWarning}" VerticalAlignment="Center" />
+          <Button Classes="primary" Content="Yes, run it" Command="{Binding SendCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelConsoleCommand}" CornerRadius="8" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Grid Grid.Row="4" ColumnDefinitions="*,16,*">
+      <TextBlock Grid.Column="0" Text="REQUEST" Classes="label" Margin="0,0,0,6" />
+      <TextBlock Grid.Column="2" Text="INPUTS THIS METHOD ACCEPTS" Classes="label" Margin="0,0,0,6" />
+    </Grid>
+    <Grid Grid.Row="5" ColumnDefinitions="*,16,*">
+      <TextBox Grid.Column="0" Classes="code" Text="{Binding ConsoleRequest}" />
+      <TextBox Grid.Column="2" Classes="code" Text="{Binding ConsoleInputs, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" />
+    </Grid>
+
+    <TextBlock Grid.Row="6" Text="REPLY" Classes="label" Margin="0,14,0,6" />
+    <TextBox Grid.Row="7" Classes="code" Text="{Binding ConsoleResponse, Mode=OneWay}" IsReadOnly="True" />
+  </Grid>
+</UserControl>

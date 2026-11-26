@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop app. Avalonia UI draws the same interface on Windows, macOS and Linux. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>OesisShowcase</AssemblyName>
+    <RootNamespace>Oesis.Showcase</RootNamespace>
+    <!-- The icon of the .exe on Windows; the window uses the same file. -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Files in Assets are built into the app: the offline world map. -->
+    <AvaloniaResource Include="Assets\**" />
+    <!-- The sample policy sits next to the app so it can be edited without rebuilding. -->
+    <None Update="sample-policy.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Oesis.Core\Oesis.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.AccessPolicyPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="Access policy" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="Device posture deciding access, as a VPN client, secure browser or gateway would use it. Tick what each resource requires; the decisions below update at once. A check that cannot be verified does not pass." />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="14" Margin="0,0,12,0">
+
+        <!-- The policy editor: what each resource requires. Every change is applied at once. -->
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding PolicyStatus}" Classes="muted" VerticalAlignment="Center" />
+                <Button Content="Reload" Command="{Binding ReloadPolicyCommand}" CornerRadius="8" />
+                <Button Classes="primary" Content="Save policy" Command="{Binding SavePolicyCommand}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Policy" Classes="heading" />
+                <TextBlock Text="{Binding PolicyName}" Classes="muted" />
+              </StackPanel>
+            </DockPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="Antivirus definitions no older than" VerticalAlignment="Center" />
+              <NumericUpDown Value="{Binding PolicyDefinitionDays}" Minimum="1" Maximum="365" Increment="1" FormatString="0" Width="130" />
+              <TextBlock Text="days.   Last scan no older than" VerticalAlignment="Center" />
+              <NumericUpDown Value="{Binding PolicyScanDays}" Minimum="1" Maximum="365" Increment="1" FormatString="0" Width="130" />
+              <TextBlock Text="days." VerticalAlignment="Center" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding PolicyResources}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PolicyResourceRow">
+                  <Grid ColumnDefinitions="190,*" Margin="0,6,0,0">
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Name}" FontWeight="Medium" />
+                      <TextBlock Text="{Binding Type}" Classes="muted" />
+                    </StackPanel>
+                    <ItemsControl Grid.Column="1" ItemsSource="{Binding Requirements}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RequirementToggle">
+                          <CheckBox Content="{Binding Name}" IsChecked="{Binding IsRequired}" Margin="0,0,18,0" MinWidth="0" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- One card per protected resource: application, file and network access -->
+        <ItemsControl ItemsSource="{Binding AccessDecisions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:DecisionRow">
+              <Border Classes="card" Margin="0,0,0,12">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding Type}" Classes="label" />
+                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Border Grid.Column="1" BorderBrush="{Binding Brush}" BorderThickness="1.5" CornerRadius="8"
+                          Padding="14,7" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Verdict}" Foreground="{Binding Brush}" FontWeight="SemiBold" />
+                  </Border>
+
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Reason}" Margin="0,12,0,8" TextWrapping="Wrap" />
+
+                  <ItemsControl Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding Requirements}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CheckRow">
+                        <Grid ColumnDefinitions="70,220,*" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding Result}" Foreground="{Binding Brush}" FontWeight="SemiBold" />
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- How it works -->
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="How this works" Classes="heading" />
+            <TextBlock TextWrapping="Wrap" Classes="muted"
+                       Text="1. The scan collects facts from the SDK: security product state, CVEs and available updates.  2. AccessPolicy.EvaluateChecks turns the facts into the named checks below.  3. AccessPolicy.Decide compares them with what each resource requires in the policy file. All of it is in Oesis.Core/AccessPolicy.cs." />
+            <TextBlock Text="The policy is this file. Save policy writes the editor's settings to it." Classes="muted" Margin="0,6,0,0" />
+            <SelectableTextBlock Text="{Binding PolicyFile}" Classes="code" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
+
+            <TextBlock Text="POSTURE CHECKS ON THIS DEVICE" Classes="label" Margin="0,10,0,2" />
+            <ItemsControl ItemsSource="{Binding AccessChecks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CheckRow">
+                  <Grid ColumnDefinitions="70,220,*" Margin="0,3">
+                    <TextBlock Grid.Column="0" Text="{Binding Result}" Foreground="{Binding Brush}" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

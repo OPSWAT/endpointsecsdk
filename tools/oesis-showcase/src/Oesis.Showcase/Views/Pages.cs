@@ -1,0 +1,72 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using Oesis.Showcase.ViewModels;
+
+namespace Oesis.Showcase.Views;
+
+// The pages have almost no code of their own: the layout is in each .axaml file and the
+// data comes from MainViewModel. These classes only load that layout.
+
+public partial class OverviewPage : UserControl
+{
+    public OverviewPage()
+    {
+        InitializeComponent();
+        // The laptop artwork is decoration: hide it when the page is narrow so the text keeps its room.
+        SizeChanged += (_, size) => Artwork.IsVisible = size.NewSize.Width >= 900;
+    }
+}
+
+public partial class CompliancePage : UserControl { public CompliancePage() => InitializeComponent(); }
+
+public partial class AccessPolicyPage : UserControl { public AccessPolicyPage() => InitializeComponent(); }
+
+public partial class VapmCatalogPage : UserControl { public VapmCatalogPage() => InitializeComponent(); }
+
+public partial class PostureCatalogPage : UserControl { public PostureCatalogPage() => InitializeComponent(); }
+
+public partial class VulnerabilitiesPage : UserControl { public VulnerabilitiesPage() => InitializeComponent(); }
+
+public partial class BrowsersPage : UserControl { public BrowsersPage() => InitializeComponent(); }
+
+public partial class DriversPage : UserControl { public DriversPage() => InitializeComponent(); }
+
+public partial class LocationPage : UserControl { public LocationPage() => InitializeComponent(); }
+
+public partial class DevicePage : UserControl { public DevicePage() => InitializeComponent(); }
+
+public partial class BuildPage : UserControl { public BuildPage() => InitializeComponent(); }
+
+public partial class AppRemoverPage : UserControl { public AppRemoverPage() => InitializeComponent(); }
+
+public partial class VulnerabilityCatalogPage : UserControl { public VulnerabilityCatalogPage() => InitializeComponent(); }
+
+public partial class LogsPage : UserControl { public LogsPage() => InitializeComponent(); }
+
+public partial class ConsolePage : UserControl { public ConsolePage() => InitializeComponent(); }
+
+public partial class CallsPanel : UserControl { public CallsPanel() => InitializeComponent(); }
+
+public partial class ApplicationsPage : UserControl
+{
+    public ApplicationsPage() => InitializeComponent();
+
+    /// <summary>"Export CSV": ask where to save, then write the applications list.</summary>
+    private async void ExportCsv(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this) is not { } window) return;
+
+        IStorageFile? file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export applications",
+            SuggestedFileName = "oesis-applications.csv",
+            DefaultExtension = "csv",
+        });
+        if (file is null) return;
+
+        await using Stream stream = await file.OpenWriteAsync();
+        await using var writer = new StreamWriter(stream);
+        await writer.WriteAsync(viewModel.BuildCsv());
+    }
+}

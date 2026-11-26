@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.VapmCatalogPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+      <TextBlock Text="Patch Catalog" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="The products the SDK can patch, remove or find CVEs in, and how each is patched. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="{Binding HasCatalogMessage}">
+      <TextBlock Text="{Binding CatalogMessage}" TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Totals for the chosen platform, counted in signatures -->
+    <Border Grid.Row="2" Classes="card" Margin="0,0,0,12" Padding="20,14">
+      <StackPanel Spacing="8">
+        <UniformGrid Columns="5">
+          <StackPanel>
+            <TextBlock Text="{Binding VapmCveCount}" Classes="number" Foreground="{x:Static app:Palette.Accent}" />
+            <TextBlock Text="CVE detection" Classes="muted" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="{Binding VapmAutoPatchCount}" Classes="number" Foreground="{x:Static app:Palette.Good}" />
+            <TextBlock Text="automatic patch" Classes="muted" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="{Binding VapmBackgroundCount}" Classes="number" />
+            <TextBlock Text="background patch" Classes="muted" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="{Binding VapmFreshInstallCount}" Classes="number" />
+            <TextBlock Text="fresh install" Classes="muted" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="{Binding VapmAppRemoverCount}" Classes="number" />
+            <TextBlock Text="AppRemover" Classes="muted" />
+          </StackPanel>
+        </UniformGrid>
+        <TextBlock Text="{Binding CatalogPublished}" Classes="muted" />
+      </StackPanel>
+    </Border>
+
+    <DockPanel Grid.Row="3" Margin="0,0,0,12">
+      <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding CatalogPlatforms}" SelectedItem="{Binding CatalogPlatform}"
+                Width="170" Margin="16,0,0,0" CornerRadius="8" />
+      <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding CatalogCategories}" SelectedItem="{Binding CatalogCategory}"
+                Width="210" Margin="16,0,0,0" CornerRadius="8" MaxDropDownHeight="420" />
+      <TextBox Text="{Binding CatalogSearch}" Watermark="Search by product or vendor" CornerRadius="8" />
+    </DockPanel>
+
+    <Border Grid.Row="4" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding VapmCatalog}" SelectedItem="{Binding SelectedVapmEntry}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="PRODUCT" Binding="{Binding Name}" x:DataType="vm:CatalogRow" Width="*" />
+          <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:CatalogRow" Width="130" />
+          <DataGridTextColumn Header="OS" Binding="{Binding Platform}" x:DataType="vm:CatalogRow" Width="85" />
+          <DataGridTextColumn Header="CVES" Binding="{Binding KnownCves}" x:DataType="vm:CatalogRow" Width="75" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding PatchKind}" x:DataType="vm:CatalogRow" Width="115" />
+          <DataGridTextColumn Header="REMOVE" Binding="{Binding AppRemover}" x:DataType="vm:CatalogRow" Width="90" />
+          <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:CatalogRow" Width="130" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- Details of the selected product -->
+    <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="230" IsVisible="{Binding HasSelectedVapmEntry}">
+      <ScrollViewer DataContext="{Binding SelectedVapmEntry}" x:DataType="vm:CatalogRow">
+        <StackPanel Spacing="8" Margin="0,0,12,0">
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" Classes="heading" />
+            <TextBlock Text="{Binding Heading}" Classes="muted" />
+          </StackPanel>
+          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+            <TextBlock Grid.Row="0" Text="CVE detection" Classes="muted" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CveSummary}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="1" Text="Patching" Classes="muted" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchSummary}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="2" Text="Patch tested with" Classes="muted" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PatchTested}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Text="Patch note" Classes="muted" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PatchNote}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="4" Text="AppRemover" Classes="muted" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding AppRemoverSummary}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="5" Text="Categories" Classes="muted" />
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Categories}" TextWrapping="Wrap" />
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <!-- Where the JSON this page reads is on disk -->
+    <DockPanel Grid.Row="6" Margin="0,10,0,0">
+      <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenAnalogFolderCommand}" CornerRadius="8" Margin="12,0,0,0" />
+      <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+        <Run Text="Analog catalogue JSON: " /><Run Text="{Binding AnalogFolder}" />
+      </TextBlock>
+    </DockPanel>
+  </Grid>
+</UserControl>

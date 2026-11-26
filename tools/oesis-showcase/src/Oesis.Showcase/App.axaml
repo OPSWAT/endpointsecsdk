@@ -1,0 +1,208 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             x:Class="Oesis.Showcase.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme>
+      <!-- A quieter blue than the system accent for selected rows, ticks and focus rings -->
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#3B6CB0" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <!-- Tables: click a column heading to sort, drag it to move the column, drag its edge to resize -->
+    <Style Selector="DataGrid">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="GridLinesVisibility" Value="None" />
+      <Setter Property="HeadersVisibility" Value="Column" />
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AutoGenerateColumns" Value="False" />
+      <Setter Property="CanUserSortColumns" Value="True" />
+      <Setter Property="CanUserResizeColumns" Value="True" />
+      <Setter Property="CanUserReorderColumns" Value="True" />
+      <Setter Property="SelectionMode" Value="Single" />
+      <Setter Property="RowHeight" Value="36" />
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Muted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="DataGridRow">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Text -->
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Text}" />
+      <Setter Property="FontSize" Value="13.5" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="30" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- The small line above a page title that says which section the page is in -->
+    <Style Selector="TextBlock.eyebrow">
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Accent}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="1.6" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Muted}" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Muted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.8" />
+    </Style>
+    <Style Selector="TextBlock.number">
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- A card: the rounded panel most content sits in -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{x:Static app:Palette.Surface}" />
+      <Setter Property="BorderBrush" Value="{x:Static app:Palette.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="20" />
+    </Style>
+
+    <!-- Lists: quiet rows, a tinted selected row -->
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="12,9" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.SurfaceRaised}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.SurfaceRaised}" />
+    </Style>
+
+    <!-- A section of the side bar: a heading that opens and closes its pages -->
+    <Style Selector="Expander.nav">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Expander.nav /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="14,0,8,0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{x:Static app:Palette.Muted}" />
+    </Style>
+
+    <Style Selector="Expander.nav /template/ Border#ExpanderContent">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <!-- Navigation in the side bar -->
+    <Style Selector="ListBox.nav ListBoxItem">
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.Selection}" />
+      <Setter Property="BorderBrush" Value="{x:Static app:Palette.SelectionBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <!-- A row of choices where one is selected, e.g. Core | Posture | VAPM -->
+    <Style Selector="ListBox.segments ListBoxItem">
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
+    <Style Selector="ListBox.segments ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.Selection}" />
+      <Setter Property="BorderBrush" Value="{x:Static app:Palette.SelectionBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <!-- A bordered, see-through button: "SDK inspector", "Inspect SDK call" -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="{x:Static app:Palette.Surface}" />
+      <Setter Property="BorderBrush" Value="{x:Static app:Palette.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <!-- A whole row that can be clicked, e.g. a security control on the Overview -->
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="20,14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.SurfaceRaised}" />
+    </Style>
+
+    <!-- A link-like button inside text, e.g. a deduction under the score bar -->
+    <Style Selector="Button.chip">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <!-- JSON and other code -->
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="{x:Static app:Palette.Background}" />
+      <Setter Property="BorderBrush" Value="{x:Static app:Palette.Border}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="AcceptsReturn" Value="True" />
+    </Style>
+    <Style Selector="TextBlock.code">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{x:Static app:Palette.Primary}" />
+      <Setter Property="Foreground" Value="{x:Static app:Palette.OnPrimary}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{x:Static app:Palette.Accent}" />
+      <Setter Property="Foreground" Value="{x:Static app:Palette.OnPrimary}" />
+    </Style>
+  </Application.Styles>
+</Application>

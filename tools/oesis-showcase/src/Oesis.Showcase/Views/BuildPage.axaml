@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Oesis.Core"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.BuildPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="DEVELOPER" Classes="eyebrow" />
+      <TextBlock Text="Build" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="Which build of the SDK engine and which data are on this machine. The engine is the code (libwaapi); the analog and compliance data are what it knows about products, CVEs and patches, and are published daily." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="primary" Content="Check for updates now" VerticalAlignment="Center"
+                Command="{Binding UpdateSdkCommand}" IsEnabled="{Binding !IsBusy}" />
+        <CheckBox DockPanel.Dock="Right" Content="Use local time" IsChecked="{Binding BuildUseLocalTime}"
+                  VerticalAlignment="Center" Margin="0,0,24,0" ToolTip.Tip="Untick to show every time in GMT" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="LAST CHECKED FOR UPDATES" Classes="label" />
+          <TextBlock Text="{Binding BuildLastChecked}" Classes="number" />
+          <TextBlock Text="{Binding BuildTimeZone}" Classes="muted" />
+          <TextBlock Text="{Binding LicenseNote}" Classes="muted" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding BuildComponents}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="COMPONENT" Binding="{Binding Name}" x:DataType="core:BuildComponent" Width="*" />
+          <DataGridTextColumn Header="BUILD" Binding="{Binding Build}" x:DataType="core:BuildComponent" Width="190" />
+          <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="core:BuildComponent" Width="160" />
+          <DataGridTextColumn Header="DOWNLOADED" Binding="{Binding Downloaded}" x:DataType="core:BuildComponent" Width="160" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+  </Grid>
+</UserControl>

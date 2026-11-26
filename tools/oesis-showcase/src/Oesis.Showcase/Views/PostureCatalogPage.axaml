@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.PostureCatalogPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="Posture Catalog" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="The support chart: every product the SDK recognises and what it can ask each one. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="{Binding HasCatalogMessage}">
+      <TextBlock Text="{Binding CatalogMessage}" TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Totals for the chosen platform -->
+    <Border Grid.Row="2" Classes="card" Margin="0,0,0,12" Padding="20,14">
+      <UniformGrid Columns="4">
+        <StackPanel>
+          <TextBlock Text="{Binding PostureProductCount}" Classes="number" />
+          <TextBlock Text="products supported" Classes="muted" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Text="{Binding PostureSignatureCount}" Classes="number" />
+          <TextBlock Text="signatures" Classes="muted" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Text="{Binding PostureVendorCount}" Classes="number" />
+          <TextBlock Text="vendors" Classes="muted" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Text="{Binding PostureCertifiedCount}" Classes="number" />
+          <TextBlock Text="certified signatures" Classes="muted" />
+        </StackPanel>
+      </UniformGrid>
+    </Border>
+
+    <DockPanel Grid.Row="3" Margin="0,0,0,12">
+      <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding CatalogPlatforms}" SelectedItem="{Binding CatalogPlatform}"
+                Width="170" Margin="16,0,0,0" CornerRadius="8" />
+      <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding CatalogCategories}" SelectedItem="{Binding CatalogCategory}"
+                Width="210" Margin="16,0,0,0" CornerRadius="8" MaxDropDownHeight="420" />
+      <TextBox Text="{Binding CatalogSearch}" Watermark="Search by product or vendor" CornerRadius="8" />
+    </DockPanel>
+
+    <Border Grid.Row="4" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding PostureCatalog}" SelectedItem="{Binding SelectedPostureEntry}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="PRODUCT" Binding="{Binding Name}" x:DataType="vm:CatalogRow" Width="*" />
+          <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:CatalogRow" Width="140" />
+          <DataGridTextColumn Header="OS" Binding="{Binding Platform}" x:DataType="vm:CatalogRow" Width="85" />
+          <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:CatalogRow" Width="130" />
+          <DataGridTextColumn Header="METHODS" Binding="{Binding MethodCount}" x:DataType="vm:CatalogRow" Width="95" />
+          <DataGridTextColumn Header="ADMIN" Binding="{Binding AdminCount}" x:DataType="vm:CatalogRow" Width="80" />
+          <DataGridTemplateColumn Header="CERTIFIED" SortMemberPath="Certification" Width="105">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CatalogRow">
+                <TextBlock Text="{Binding Certification}" Foreground="{Binding CertificationBrush}" VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- Details of the selected product -->
+    <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="250" IsVisible="{Binding HasSelectedPostureEntry}">
+      <ScrollViewer DataContext="{Binding SelectedPostureEntry}" x:DataType="vm:CatalogRow">
+        <StackPanel Spacing="8" Margin="0,0,12,0">
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" Classes="heading" />
+            <TextBlock Text="{Binding Heading}" Classes="muted" />
+          </StackPanel>
+          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+            <TextBlock Grid.Row="0" Text="Categories" Classes="muted" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Categories}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="1" Text="Certification" Classes="muted" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CertificationDetail}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="2" Text="Supported methods" Classes="muted" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Methods}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Text="Need Administrator" Classes="muted" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AdminSummary}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="4" Text="Tested versions" Classes="muted" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding TestedVersions}" TextWrapping="Wrap" />
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <!-- Where the JSON this page reads is on disk -->
+    <DockPanel Grid.Row="6" Margin="0,10,0,0">
+      <Button DockPanel.Dock="Right" Content="Open folder" Command="{Binding OpenSupportChartFolderCommand}" CornerRadius="8" Margin="12,0,0,0" />
+      <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+        <Run Text="Support chart JSON (moby.json): " /><Run Text="{Binding SupportChartFolder}" />
+      </TextBlock>
+    </DockPanel>
+  </Grid>
+</UserControl>

@@ -1,0 +1,25 @@
+{
+  "name": "Sample device posture policy",
+  "definition_max_age_days": 3,
+  "scan_max_age_days": 30,
+  "resources": [
+    {
+      "name": "HR Portal",
+      "type": "Application access",
+      "description": "A web application: employee records and payroll self-service.",
+      "requires": ["antivirus_running", "firewall_on"]
+    },
+    {
+      "name": "Finance file share",
+      "type": "File access",
+      "description": "Files that must not leave an unprotected device: ledgers, invoices, contracts.",
+      "requires": ["antivirus_running", "disk_encrypted", "no_serious_vulnerabilities"]
+    },
+    {
+      "name": "Corporate VPN",
+      "type": "Network access",
+      "description": "Full access to the internal network, so the device must be healthy in every respect.",
+      "requires": ["antivirus_running", "firewall_on", "disk_encrypted", "no_serious_vulnerabilities", "patches_current"]
+    }
+  ]
+}

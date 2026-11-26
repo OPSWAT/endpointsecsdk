@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.DevicePage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="Device" Classes="title" />
+      <TextBlock Text="Operating system, model and hardware. Methods 1, 30001, 30003 and 30006."
+                 Classes="muted" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="12" Margin="0,0,12,0">
+
+        <Border Classes="card">
+          <ItemsControl ItemsSource="{Binding DeviceFacts}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:Fact">
+                <Grid ColumnDefinitions="150,*" Margin="0,5">
+                  <TextBlock Text="{Binding Label}" Classes="muted" />
+                  <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Hardware}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HardwareGroup">
+              <Border Classes="card" Margin="0,0,0,12">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{Binding Title}" Classes="heading" />
+                  <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:Fact">
+                        <StackPanel Margin="0,4">
+                          <TextBlock Text="{Binding Label}" />
+                          <TextBlock Text="{Binding Value}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>
