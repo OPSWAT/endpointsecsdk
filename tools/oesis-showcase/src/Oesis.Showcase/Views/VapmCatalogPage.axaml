@@ -11,7 +11,7 @@
       <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
       <TextBlock Text="Patch Catalog" Classes="title" />
       <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
-                 Text="The products the SDK can patch, remove or find CVEs in, and how each is patched. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />
+                 Text="The products the SDK can patch, remove or find CVEs in, and how each is patched, with the latest patch's version, date, download URL, SHA-256, architectures and reboot need, and whether it can be rolled back. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />
     </StackPanel>
 
     <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="{Binding HasCatalogMessage}">
@@ -21,7 +21,7 @@
     <!-- Totals for the chosen platform, counted in signatures -->
     <Border Grid.Row="2" Classes="card" Margin="0,0,0,12" Padding="20,14">
       <StackPanel Spacing="8">
-        <UniformGrid Columns="5">
+        <UniformGrid Columns="6">
           <StackPanel>
             <TextBlock Text="{Binding VapmCveCount}" Classes="number" Foreground="{x:Static app:Palette.Accent}" />
             <TextBlock Text="CVE detection" Classes="muted" />
@@ -37,6 +37,10 @@
           <StackPanel>
             <TextBlock Text="{Binding VapmFreshInstallCount}" Classes="number" />
             <TextBlock Text="fresh install" Classes="muted" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="{Binding VapmRollbackCount}" Classes="number" />
+            <TextBlock Text="rollback" Classes="muted" />
           </StackPanel>
           <StackPanel>
             <TextBlock Text="{Binding VapmAppRemoverCount}" Classes="number" />
@@ -58,40 +62,104 @@
     <Border Grid.Row="4" Classes="card" Padding="8">
       <DataGrid ItemsSource="{Binding VapmCatalog}" SelectedItem="{Binding SelectedVapmEntry}">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="PRODUCT" Binding="{Binding Name}" x:DataType="vm:CatalogRow" Width="*" />
-          <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:CatalogRow" Width="130" />
-          <DataGridTextColumn Header="OS" Binding="{Binding Platform}" x:DataType="vm:CatalogRow" Width="85" />
-          <DataGridTextColumn Header="CVES" Binding="{Binding KnownCves}" x:DataType="vm:CatalogRow" Width="75" />
-          <DataGridTextColumn Header="PATCH" Binding="{Binding PatchKind}" x:DataType="vm:CatalogRow" Width="115" />
-          <DataGridTextColumn Header="REMOVE" Binding="{Binding AppRemover}" x:DataType="vm:CatalogRow" Width="90" />
-          <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:CatalogRow" Width="130" />
+          <DataGridTextColumn Header="PRODUCT" Binding="{Binding Name}" x:DataType="vm:CatalogRow" Width="*" MinWidth="170" />
+          <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:CatalogRow" Width="105" />
+          <DataGridTextColumn Header="OS" Binding="{Binding Platform}" x:DataType="vm:CatalogRow" Width="80" />
+          <DataGridTextColumn Header="CVES" Binding="{Binding KnownCves}" x:DataType="vm:CatalogRow" Width="85" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding PatchKind}" x:DataType="vm:CatalogRow" Width="95" />
+          <DataGridTextColumn Header="LATEST" Binding="{Binding PatchVersion}" x:DataType="vm:CatalogRow" Width="105" />
+          <DataGridTextColumn Header="RELEASED" Binding="{Binding PatchDate}" x:DataType="vm:CatalogRow" Width="110" />
+          <DataGridTextColumn Header="REBOOT" Binding="{Binding PatchReboot}" x:DataType="vm:CatalogRow" Width="115" />
+          <DataGridTextColumn Header="ROLLBACK" Binding="{Binding RollbackSupport}" x:DataType="vm:CatalogRow" Width="110" />
+          <DataGridTextColumn Header="REMOVE" Binding="{Binding AppRemover}" x:DataType="vm:CatalogRow" Width="95" />
+          <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:CatalogRow" Width="120" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>
 
-    <!-- Details of the selected product -->
-    <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="230" IsVisible="{Binding HasSelectedVapmEntry}">
-      <ScrollViewer DataContext="{Binding SelectedVapmEntry}" x:DataType="vm:CatalogRow">
-        <StackPanel Spacing="8" Margin="0,0,12,0">
-          <StackPanel>
-            <TextBlock Text="{Binding Name}" Classes="heading" />
-            <TextBlock Text="{Binding Heading}" Classes="muted" />
+    <!-- Details of the selected product: what the SDK can do on the left, the newest patch on the right -->
+    <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="300" IsVisible="{Binding HasSelectedVapmEntry}">
+      <ScrollViewer>
+        <Grid ColumnDefinitions="*,24,*" Margin="0,0,12,0">
+
+          <StackPanel Grid.Column="0" Spacing="8" DataContext="{Binding SelectedVapmEntry}" x:DataType="vm:CatalogRow">
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" Classes="heading" />
+              <TextBlock Text="{Binding Heading}" Classes="muted" />
+            </StackPanel>
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+              <TextBlock Grid.Row="0" Text="CVE detection" Classes="muted" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CveSummary}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Text="Patching" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchSummary}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="2" Text="Rollback" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RollbackSummary}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="3" Text="Patch tested with" Classes="muted" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PatchTested}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="4" Text="Patch note" Classes="muted" />
+              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PatchNote}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="5" Text="AppRemover" Classes="muted" />
+              <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding AppRemoverSummary}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="6" Text="Categories" Classes="muted" />
+              <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Categories}" TextWrapping="Wrap" />
+            </Grid>
           </StackPanel>
-          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
-            <TextBlock Grid.Row="0" Text="CVE detection" Classes="muted" />
-            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CveSummary}" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="1" Text="Patching" Classes="muted" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchSummary}" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="2" Text="Patch tested with" Classes="muted" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PatchTested}" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="3" Text="Patch note" Classes="muted" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PatchNote}" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="4" Text="AppRemover" Classes="muted" />
-            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding AppRemoverSummary}" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="5" Text="Categories" Classes="muted" />
-            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Categories}" TextWrapping="Wrap" />
-          </Grid>
-        </StackPanel>
+
+          <!-- The newest patch in the catalogue: patch_aggregation_v2.json -->
+          <StackPanel Grid.Column="2" Spacing="8">
+            <TextBlock Text="LATEST PATCH IN THE CATALOGUE" Classes="eyebrow" />
+            <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7"
+                  DataContext="{Binding SelectedVapmEntry}" x:DataType="vm:CatalogRow">
+              <TextBlock Grid.Row="0" Text="Version, date" Classes="muted" />
+              <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{Binding PatchLatest}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <HyperlinkButton Content="Release notes" NavigateUri="{Binding PatchNotesUrl}" IsVisible="{Binding HasPatchNotes}" Padding="0" />
+              </StackPanel>
+              <TextBlock Grid.Row="1" Text="Download URL" Classes="muted" IsVisible="{Binding HasPatch}" />
+              <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchUrl}" Classes="code" TextWrapping="Wrap" IsVisible="{Binding HasPatch}" />
+              <TextBlock Grid.Row="2" Text="SHA-256" Classes="muted" IsVisible="{Binding HasPatch}" />
+              <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PatchHash}" Classes="code" TextWrapping="Wrap" IsVisible="{Binding HasPatch}" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PatchPackages}" Classes="muted" TextWrapping="Wrap" />
+            </Grid>
+
+            <!-- The size is not in the catalogue: it is asked from the download server. -->
+            <Grid ColumnDefinitions="110,*,Auto" IsVisible="{Binding SelectedVapmEntry.HasPatch}">
+              <TextBlock Text="Size" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding PatchSize}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="Check size" Command="{Binding CheckPatchSizeCommand}" CornerRadius="8" Margin="12,0,0,0" />
+            </Grid>
+
+            <!-- The other attributes of the patch record, and every installer it has -->
+            <StackPanel Spacing="8" DataContext="{Binding SelectedVapmEntry}" x:DataType="vm:CatalogRow" IsVisible="{Binding HasPatch}">
+              <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7">
+                <TextBlock Grid.Row="0" Text="Reboot required" Classes="muted" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PatchRebootDetail}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Text="Architectures" Classes="muted" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchArchitectures}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="2" Text="Installing" Classes="muted" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PatchInstallNotes}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="3" Text="Patch record" Classes="muted" />
+                <StackPanel Grid.Row="3" Grid.Column="1">
+                  <SelectableTextBlock Text="{Binding PatchRecord}" TextWrapping="Wrap" />
+                  <HyperlinkButton Content="Licence agreement (EULA)" NavigateUri="{Binding PatchEulaUrl}" IsVisible="{Binding HasPatchEula}" Padding="0" />
+                </StackPanel>
+              </Grid>
+
+              <TextBlock Text="{Binding PatchPackagesHeading}" Classes="eyebrow" Margin="0,6,0,0" />
+              <ItemsControl ItemsSource="{Binding PatchPackageRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PackageRow">
+                    <StackPanel Margin="0,0,0,10">
+                      <TextBlock Text="{Binding Target}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <SelectableTextBlock Text="{Binding Url}" Classes="code" TextWrapping="Wrap" />
+                      <SelectableTextBlock Text="{Binding Sha256}" Classes="code" Foreground="{x:Static app:Palette.Muted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
       </ScrollViewer>
     </Border>
     <!-- Where the JSON this page reads is on disk -->

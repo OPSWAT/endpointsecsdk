@@ -28,6 +28,29 @@ public partial class PostureCatalogPage : UserControl { public PostureCatalogPag
 
 public partial class VulnerabilitiesPage : UserControl { public VulnerabilitiesPage() => InitializeComponent(); }
 
+public partial class EndpointDetectionPage : UserControl { public EndpointDetectionPage() => InitializeComponent(); }
+
+public partial class CentralizedDetectionPage : UserControl { public CentralizedDetectionPage() => InitializeComponent(); }
+
+public partial class DetectionCompare : UserControl { public DetectionCompare() => InitializeComponent(); }
+
+/// <summary>The list of steps on the detection pages. Steps is the list to show.</summary>
+public partial class StepList : UserControl
+{
+    public static readonly Avalonia.StyledProperty<System.Collections.IEnumerable?> StepsProperty =
+        Avalonia.AvaloniaProperty.Register<StepList, System.Collections.IEnumerable?>(nameof(Steps));
+
+    public System.Collections.IEnumerable? Steps { get => GetValue(StepsProperty); set => SetValue(StepsProperty, value); }
+
+    public StepList() => InitializeComponent();
+
+    protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == StepsProperty) List.ItemsSource = Steps;
+    }
+}
+
 public partial class BrowsersPage : UserControl { public BrowsersPage() => InitializeComponent(); }
 
 public partial class DriversPage : UserControl { public DriversPage() => InitializeComponent(); }

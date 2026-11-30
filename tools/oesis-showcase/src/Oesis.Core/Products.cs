@@ -5,6 +5,12 @@ namespace Oesis.Core;
 /// <summary>An application the SDK recognised on this device.</summary>
 public sealed record Product(int Signature, string Name, string Vendor, IReadOnlyList<int> Categories)
 {
+    /// <summary>
+    /// The catalogue's id for the product. Several signatures (editions, major versions) can share
+    /// one product id; the catalogue files list CVEs and patches by this id.
+    /// </summary>
+    public int ProductId { get; init; }
+
     /// <summary>Category names, e.g. "Antimalware, Firewall".</summary>
     public string CategoryNames => string.Join(", ", Categories.Select(Products.CategoryName));
 }
@@ -26,7 +32,10 @@ public static class Products
                 Signature: p!["signature"]?.GetValue<int>() ?? 0,
                 Name: p["sig_name"]?.GetValue<string>() ?? "",
                 Vendor: p["vendor"]?["name"]?.GetValue<string>() ?? "",
-                Categories: (p["categories"] as JsonArray)?.Select(c => c!.GetValue<int>()).ToArray() ?? []))
+                Categories: (p["categories"] as JsonArray)?.Select(c => c!.GetValue<int>()).ToArray() ?? [])
+            {
+                ProductId = p["product"]?["id"]?.GetValue<int>() ?? 0,
+            })
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }

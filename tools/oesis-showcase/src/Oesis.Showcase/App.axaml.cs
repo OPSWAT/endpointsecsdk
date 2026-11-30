@@ -35,10 +35,14 @@ public partial class App : Application
             // Developer aid: "--screenshots folder" scans, saves a picture of every page and exits.
             Screenshot.RunIfRequested(desktop, viewModel);
 
+            // The end-to-end test: "--self-test folder" scans, visits every page, compares what it
+            // sees with the expected results for this platform and exits. See SelfTest/SelfTest.cs.
+            SelfTest.RunIfRequested(desktop, viewModel);
+
             // Show the last scan at once, then update the SDK and scan again in the background.
             // "--no-update" skips the SDK update check.
             string[] args = desktop.Args ?? [];
-            bool updateSdk = !args.Contains("--no-update") && !args.Contains("--screenshots");
+            bool updateSdk = !args.Contains("--no-update") && !args.Contains("--screenshots") && !SelfTest.Requested(args);
             _ = viewModel.StartAsync(updateSdk);
         }
         base.OnFrameworkInitializationCompleted();

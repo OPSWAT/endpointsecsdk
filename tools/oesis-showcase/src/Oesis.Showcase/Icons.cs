@@ -35,6 +35,8 @@ public static class Icons
         "Posture Catalog" => "book-open",
         "Applications" => "blocks",
         "Vulnerabilities" => "scan-line",
+        "Endpoint Detection" => "laptop",
+        "Centralized Detection" => "layers-3",
         "BIOS and drivers" => "cpu",
         "Patch Catalog" => "library",
         "Vulnerability Catalog" => "database",

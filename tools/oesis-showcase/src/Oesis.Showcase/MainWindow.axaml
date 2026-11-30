@@ -130,6 +130,8 @@
         <views:AccessPolicyPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Access policy'}" />
         <views:ApplicationsPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Applications}" />
         <views:VulnerabilitiesPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vulnerabilities}" />
+        <views:EndpointDetectionPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Endpoint Detection'}" />
+        <views:CentralizedDetectionPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Centralized Detection'}" />
         <views:BrowsersPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Browsers}" />
         <views:DriversPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='BIOS and drivers'}" />
         <views:LocationPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Location}" />

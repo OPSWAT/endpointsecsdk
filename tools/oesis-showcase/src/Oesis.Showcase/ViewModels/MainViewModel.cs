@@ -12,7 +12,7 @@ namespace Oesis.Showcase.ViewModels;
 /// Everything the window shows. ScanAsync() is the part to read: it is the order in
 /// which a real product would call the SDK.
 /// </summary>
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private OesisClient? _oesis;
 
@@ -149,9 +149,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Loads the SDK and hands it the licence, once. Runs on a background thread.</summary>
     private OesisClient StartSdk(SdkLocation sdk)
     {
+        // The SDK reads its debug-log setting only in wa_api_setup. When the setting has changed,
+        // shut the SDK down and set it up again. (Not on macOS and Linux: see ProcessExit.)
+        if (_oesis is not null && _sdkDebugAtSetup != OesisLog.SdkDebugEnabled && !ProcessExit.Contained)
+        {
+            _oesis.Dispose();
+            _oesis = null;
+        }
         if (_oesis is not null) return _oesis;
 
         Report("Starting the OESIS SDK…");
+        _sdkDebugAtSetup = OesisLog.SdkDebugEnabled;
         var oesis = new OesisClient(sdk);
         oesis.CallCompleted += ShowCall;
 
@@ -335,6 +343,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RefreshVisibleProducts();
             ShowRollbackTargets();
             ShowRemovalRows();
+            ShowDetectionRows();
             ShowCompliance(new ComplianceFacts(
                 posture,
                 ApplicationsScanned: Products.Count,
@@ -353,7 +362,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // (vulnerability and patch management), and the tools a developer integrating the SDK uses.
     public string[] TopPages { get; } = ["Overview"];
     public string[] PosturePages { get; } = ["Compliance", "Access policy", "Browsers", "Location", "Device", "Posture Catalog"];
-    public string[] VapmPages { get; } = ["Applications", "Vulnerabilities", "BIOS and drivers", "Patch Catalog", "Vulnerability Catalog"];
+    public string[] VapmPages { get; } = ["Applications", "Vulnerabilities", "Endpoint Detection", "Centralized Detection", "BIOS and drivers", "Patch Catalog", "Vulnerability Catalog"];
     public string[] AppRemoverPages { get; } = ["AppRemover"];
     public string[] DeveloperPages { get; } = ["Console", "Build", "Logs"];
 
@@ -429,9 +438,35 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set { Set(ref _buildUseLocalTime, value); Changed(nameof(BuildTimeZone)); if (_buildSdk is not null) ShowBuild(_buildSdk); }
     }
 
+    /// <summary>The deployment files on the Build page, and the size of each module.</summary>
+    public ObservableCollection<DeploymentFileRow> DeploymentFiles { get; } = [];
+    public ObservableCollection<ModuleSize> ModuleSizes { get; } = [];
+
+    private void ShowDeploymentFiles(SdkLocation sdk)
+    {
+        try
+        {
+            IReadOnlyList<SdkFile> files = SdkFiles.Read(sdk);
+            DeploymentFiles.Clear();
+            foreach (SdkFile file in files) DeploymentFiles.Add(new DeploymentFileRow(file));
+
+            ModuleSizes.Clear();
+            ModuleSizes.Add(ModuleSize.Of("CORE (ALWAYS)", files.Where(f => f.Core)));
+            ModuleSizes.Add(ModuleSize.Of("POSTURE", files.Where(f => f.Posture)));
+            ModuleSizes.Add(ModuleSize.Of("PATCH", files.Where(f => f.Patch)));
+            ModuleSizes.Add(ModuleSize.Of("APPREMOVER", files.Where(f => f.AppRemover)));
+            ModuleSizes.Add(ModuleSize.Of("EVERYTHING", files));
+        }
+        catch (IOException problem)
+        {
+            OesisLog.Write($"The SDK files could not be listed: {problem.Message}");
+        }
+    }
+
     private void ShowBuild(SdkLocation sdk)
     {
         _buildSdk = sdk;
+        ShowDeploymentFiles(sdk);
         try
         {
             BuildInfo build = BuildInfo.Read(sdk, BuildUseLocalTime);
@@ -599,11 +634,60 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set { if (value is null) return; Set(ref _logSource, value); Changed(nameof(LogFile)); RefreshLog(); }
     }
 
-    /// <summary>Whether the SDK writes its debug log. Applies the next time the SDK starts.</summary>
+    /// <summary>
+    /// Whether the SDK writes its debug log. On Windows a change applies at once: the SDK is
+    /// restarted with the new setting. On macOS and Linux it applies the next time the app starts.
+    /// </summary>
     public bool SdkDebugLogging
     {
         get => OesisLog.SdkDebugEnabled;
-        set { OesisLog.SdkDebugEnabled = value; Changed(); }
+        set
+        {
+            if (value == OesisLog.SdkDebugEnabled) return;
+            OesisLog.SdkDebugEnabled = value;
+            Changed();
+            _ = ApplySdkDebugSettingAsync();
+        }
+    }
+
+    private bool _sdkDebugAtSetup;
+
+    private string _sdkDebugNote = "";
+    /// <summary>Says what happened when the box was ticked or cleared.</summary>
+    public string SdkDebugNote { get => _sdkDebugNote; private set => Set(ref _sdkDebugNote, value); }
+
+    private async Task ApplySdkDebugSettingAsync()
+    {
+        string state = OesisLog.SdkDebugEnabled ? "on" : "off";
+        if (ProcessExit.Contained)
+        {
+            SdkDebugNote = $"SDK debug logging will be {state} the next time the app starts.";
+            return;
+        }
+        if (_oesis is null || IsBusy)
+        {
+            // No SDK running yet, or a scan is using it: StartSdk applies the setting next time.
+            SdkDebugNote = $"SDK debug logging will be {state} from the next scan.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            SdkLocation sdk = SdkLocation.Find();
+            await Task.Run(() => StartSdk(sdk));
+            SdkDebugNote = $"SDK debug logging is {state}. The SDK was restarted at {DateTime.Now:T}.";
+            OesisLog.Write($"SDK debug logging turned {state}; the SDK was restarted");
+        }
+        catch (Exception problem) when (problem is OesisException or DllNotFoundException or IOException or JsonException)
+        {
+            SdkDebugNote = $"The SDK could not be restarted: {problem.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshLog();
+        }
     }
 
     private string _logSearch = "";
@@ -1334,9 +1418,34 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public CatalogRow? SelectedVapmEntry
     {
         get => _selectedVapmEntry;
-        set { Set(ref _selectedVapmEntry, value); Changed(nameof(HasSelectedVapmEntry)); }
+        set { Set(ref _selectedVapmEntry, value); Changed(nameof(HasSelectedVapmEntry)); PatchSize = SizeNotChecked; }
     }
     public bool HasSelectedVapmEntry => SelectedVapmEntry is not null;
+
+    // The catalogue has no size for a patch, so the size is asked from the download server.
+    private const string SizeNotChecked = "Not in the catalogue. Use Check size to ask the download server.";
+    private string _patchSize = SizeNotChecked;
+    public string PatchSize { get => _patchSize; private set => Set(ref _patchSize, value); }
+
+    public ICommand CheckPatchSizeCommand => new RelayCommand(async () =>
+    {
+        if (SelectedVapmEntry?.Patch?.Main is not { Url.Length: > 0 } package) return;
+        CatalogRow asked = SelectedVapmEntry;
+        PatchSize = "Asking the download server…";
+        string answer;
+        try
+        {
+            long? bytes = await PatchCatalog.GetSizeAsync(package.Url);
+            answer = bytes is null
+                ? "The download server did not give a size."
+                : $"{bytes.Value / 1024.0 / 1024.0:F1} MB ({bytes.Value:N0} bytes), from the download server just now";
+        }
+        catch (Exception problem) when (problem is HttpRequestException or TaskCanceledException or InvalidOperationException or UriFormatException)
+        {
+            answer = $"The download server could not be asked: {problem.Message}";
+        }
+        if (ReferenceEquals(SelectedVapmEntry, asked)) PatchSize = answer; // still the same product
+    });
 
     // Totals for the chosen platform.
     public int PostureProductCount { get; private set; }
@@ -1348,6 +1457,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int VapmBackgroundCount { get; private set; }
     public int VapmFreshInstallCount { get; private set; }
     public int VapmAppRemoverCount { get; private set; }
+    public int VapmRollbackCount { get; private set; }
 
     /// <summary>Runs on a background thread: the catalogue files are large.</summary>
     private void LoadCatalog(SdkLocation sdk)
@@ -1357,7 +1467,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Catalog? catalog = CatalogReader.Load(sdk);
             IReadOnlyList<RollbackTarget> rollbackTargets = Rollback.ReadTargets(sdk);
-            CatalogRow[] rows = catalog?.Products.Select(p => new CatalogRow(p)).ToArray() ?? [];
+            Dictionary<int, CatalogPatch> patches = PatchCatalog.ReadLatest(sdk);
+            CatalogRow[] rows = catalog?.Products
+                .Select(p => new CatalogRow(p)
+                {
+                    Patch = patches.GetValueOrDefault(p.Signature),
+                    RollbackTargets = [.. rollbackTargets.Where(t => t.Signatures.Contains(p.Signature)).DistinctBy(t => t.Version)],
+                })
+                .ToArray() ?? [];
             OnUi(() =>
             {
                 if (catalog is null)
@@ -1407,9 +1524,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         VapmBackgroundCount = vapm.Count(r => r.Entry.BackgroundPatching);
         VapmFreshInstallCount = vapm.Count(r => r.Entry.FreshInstall);
         VapmAppRemoverCount = vapm.Count(r => r.Entry.AppRemover);
+        VapmRollbackCount = vapm.Count(r => r.CanRollBack);
         foreach (string name in new[] { nameof(PostureProductCount), nameof(PostureSignatureCount), nameof(PostureVendorCount),
                      nameof(PostureCertifiedCount), nameof(VapmCveCount), nameof(VapmAutoPatchCount), nameof(VapmBackgroundCount),
-                     nameof(VapmFreshInstallCount), nameof(VapmAppRemoverCount) }) Changed(name);
+                     nameof(VapmFreshInstallCount), nameof(VapmAppRemoverCount), nameof(VapmRollbackCount) }) Changed(name);
 
         bool Matches(CatalogRow row) =>
             (CatalogCategory == AllCategories || row.Entry.Categories.Contains(CatalogCategory)) &&

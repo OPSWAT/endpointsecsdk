@@ -41,6 +41,13 @@
       <Setter Property="Foreground" Value="{x:Static app:Palette.Text}" />
       <Setter Property="FontSize" Value="13.5" />
     </Style>
+    <!-- Table headings. This must come after the TextBlock style above: a later style wins, and
+         at 13.5 the headings are too wide for their columns ("PRODI", "METHO"). The self-test
+         checks that no heading is cut off. -->
+    <Style Selector="DataGridColumnHeader TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <Style Selector="TextBlock.title">
       <Setter Property="FontSize" Value="30" />
       <Setter Property="FontWeight" Value="SemiBold" />

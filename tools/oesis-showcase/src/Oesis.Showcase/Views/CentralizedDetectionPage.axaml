@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             xmlns:views="using:Oesis.Showcase.Views"
+             x:Class="Oesis.Showcase.Views.CentralizedDetectionPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Classes="primary" Content="Run centralized detection" VerticalAlignment="Bottom"
+              Command="{Binding RunCentralDetectionCommand}" IsEnabled="{Binding !IsDetecting}" />
+      <StackPanel>
+        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="Centralized Detection" Classes="title" />
+        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
+                   Text="The endpoint reports only which applications it has and their versions. It also reports its operating system and updates. Your server runs scripts that match both against the OESIS catalogue, then stores the CVEs and missing patches in your database. Run it to watch each step; the server here is emulated inside this app. The code is Oesis.Core/CentralizedDetection.cs." />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- The picture: both modes, this one bright. The part that is working is animated during a run. -->
+    <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
+      <StackPanel Spacing="8">
+        <app:WorkflowDiagram Height="236" Mode="Centralized" Stage="{Binding CentralStage}" Facts="{Binding WorkflowFacts}" />
+        <Expander Header="The difference in words" HorizontalAlignment="Stretch">
+          <Expander.Resources>
+            <!-- Sit on the card instead of the theme's black bar -->
+            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
+          </Expander.Resources>
+          <views:DetectionCompare />
+        </Expander>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="4*,12,7*">
+
+      <Border Grid.Column="0" Classes="card" Padding="18,14">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{Binding CentralSummary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <views:StepList Steps="{Binding CentralSteps}" />
+        </DockPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card" Padding="8">
+        <TabControl>
+          <!-- What each mode found, application by application -->
+          <TabItem Header="Results" FontSize="14">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Bottom" Margin="10,8,10,4">
+                <Button DockPanel.Dock="Right" Content="Open the server folder" Command="{Binding OpenPartnerServerFolderCommand}" CornerRadius="8" Margin="12,0,0,0"
+                        ToolTip.Tip="The emulated server's files: the inventory it received, ca-result.json and the database file" />
+                <TextBlock Text="{Binding DetectionDifference}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </DockPanel>
+              <DataGrid ItemsSource="{Binding DetectionRows}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" x:DataType="vm:DetectionRow" Width="*" MinWidth="125" />
+                  <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="vm:DetectionRow" Width="100" />
+                  <DataGridTextColumn Header="LATEST" Binding="{Binding Latest}" x:DataType="vm:DetectionRow" Width="100" />
+                  <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DetectionRow" Width="80" />
+                  <DataGridTextColumn Header="SERVER" Binding="{Binding CentralCves}" x:DataType="vm:DetectionRow" Width="95" />
+                  <DataGridTextColumn Header="ENDPOINT" Binding="{Binding EndpointCves}" x:DataType="vm:DetectionRow" Width="110" />
+                  <DataGridTextColumn Header="COMPARED" Binding="{Binding Compared}" x:DataType="vm:DetectionRow" Width="115" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <!-- The operating system's missing updates, and how the server reached its answer -->
+          <TabItem Header="OS updates" FontSize="14">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Bottom" Text="{Binding OsWorking}" Classes="muted" TextWrapping="Wrap" Margin="10,8,10,4" />
+              <DataGrid ItemsSource="{Binding OsPatchRows}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="UPDATE" Binding="{Binding Kb}" x:DataType="vm:OsPatchRow" Width="120" />
+                  <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:OsPatchRow" Width="*" />
+                  <DataGridTextColumn Header="SERVER CVES" Binding="{Binding CentralCves}" x:DataType="vm:OsPatchRow" Width="130" />
+                  <DataGridTextColumn Header="ENDPOINT CVES" Binding="{Binding EndpointCves}" x:DataType="vm:OsPatchRow" Width="145" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <!-- The files this mode needs: few on the endpoint, the catalogue on the server -->
+          <TabItem Header="Files needed" FontSize="14">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Bottom" Text="{Binding CentralFilesTotal}" TextWrapping="Wrap" Margin="10,8,10,4" />
+              <DataGrid ItemsSource="{Binding CentralModeFiles}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="WHERE" Binding="{Binding Where}" x:DataType="vm:NeededFile" Width="95" />
+                  <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:NeededFile" Width="190" />
+                  <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:NeededFile" Width="85" SortMemberPath="Bytes" />
+                  <DataGridTextColumn Header="UPDATED" Binding="{Binding Kind}" x:DataType="vm:NeededFile" Width="170" />
+                  <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:NeededFile" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <!-- The file the endpoint sends, once the run has built it -->
+          <TabItem Header="Inventory sent" FontSize="14">
+            <TextBox Classes="code" Text="{Binding InventoryJson, Mode=OneWay}" IsReadOnly="True"
+                     Watermark="Run centralized detection to see the inventory the endpoint sends." />
+          </TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

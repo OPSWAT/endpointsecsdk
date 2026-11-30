@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             xmlns:views="using:Oesis.Showcase.Views"
+             x:Class="Oesis.Showcase.Views.EndpointDetectionPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Classes="primary" Content="Run endpoint detection" VerticalAlignment="Bottom"
+              Command="{Binding RunEndpointDetectionCommand}" IsEnabled="{Binding !IsBusy}" />
+      <StackPanel>
+        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="Endpoint Detection" Classes="title" />
+        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
+                   Text="The endpoint has the SDK's vulnerability database and works out its own CVEs, for its applications and its operating system, then hands the finished result to your server. This is what the scan on the other pages does. Run it to watch each step with live SDK calls. The code is Oesis.Core/Vulnerabilities.cs." />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- The picture: both modes, this one bright. The part that is working is animated during a run. -->
+    <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
+      <StackPanel Spacing="8">
+        <app:WorkflowDiagram Height="236" Mode="Endpoint" Stage="{Binding EndpointStage}" Facts="{Binding WorkflowFacts}" />
+        <Expander Header="The difference in words" HorizontalAlignment="Stretch">
+          <Expander.Resources>
+            <!-- Sit on the card instead of the theme's black bar -->
+            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#19273B" />
+            <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
+          </Expander.Resources>
+          <views:DetectionCompare />
+        </Expander>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="5*,12,6*">
+
+      <Border Grid.Column="0" Classes="card" Padding="18,14">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="{Binding EndpointSummary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <views:StepList Steps="{Binding EndpointSteps}" />
+        </DockPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card" Padding="8">
+        <TabControl>
+          <!-- The databases and files this mode needs on the endpoint, with sizes -->
+          <TabItem Header="Files needed" FontSize="14">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Bottom" Text="{Binding EndpointFilesTotal}" TextWrapping="Wrap" Margin="10,8,10,4" />
+              <DataGrid ItemsSource="{Binding EndpointModeFiles}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:NeededFile" Width="190" />
+                  <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:NeededFile" Width="85" SortMemberPath="Bytes" />
+                  <DataGridTextColumn Header="UPDATED" Binding="{Binding Kind}" x:DataType="vm:NeededFile" Width="170" />
+                  <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:NeededFile" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <!-- What each mode found, application by application -->
+          <TabItem Header="Results" FontSize="14">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Bottom" Margin="10,8,10,4">
+                <Button DockPanel.Dock="Right" Content="Open the server folder" Command="{Binding OpenPartnerServerFolderCommand}" CornerRadius="8" Margin="12,0,0,0" />
+                <TextBlock Text="{Binding DetectionDifference}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </DockPanel>
+              <DataGrid ItemsSource="{Binding DetectionRows}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" x:DataType="vm:DetectionRow" Width="*" MinWidth="150" />
+                  <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="vm:DetectionRow" Width="130" />
+                  <DataGridTextColumn Header="ENDPOINT" Binding="{Binding EndpointCves}" x:DataType="vm:DetectionRow" Width="105" />
+                  <DataGridTextColumn Header="SERVER" Binding="{Binding CentralCves}" x:DataType="vm:DetectionRow" Width="90" />
+                  <DataGridTextColumn Header="COMPARED" Binding="{Binding Compared}" x:DataType="vm:DetectionRow" Width="115" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <!-- The operating system's missing updates, and how the server reached its answer -->
+          <TabItem Header="OS updates" FontSize="14">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Bottom" Text="{Binding OsWorking}" Classes="muted" TextWrapping="Wrap" Margin="10,8,10,4" />
+              <DataGrid ItemsSource="{Binding OsPatchRows}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="UPDATE" Binding="{Binding Kb}" x:DataType="vm:OsPatchRow" Width="120" />
+                  <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:OsPatchRow" Width="*" />
+                  <DataGridTextColumn Header="SERVER CVES" Binding="{Binding CentralCves}" x:DataType="vm:OsPatchRow" Width="130" />
+                  <DataGridTextColumn Header="ENDPOINT CVES" Binding="{Binding EndpointCves}" x:DataType="vm:OsPatchRow" Width="145" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

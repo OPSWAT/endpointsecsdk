@@ -22,6 +22,7 @@
       <StackPanel>
         <SelectableTextBlock Text="{Binding LogFile}" Classes="code" Foreground="{x:Static app:Palette.Accent}" />
         <TextBlock Text="{Binding LogSize}" Classes="muted" />
+        <TextBlock Text="{Binding SdkDebugNote}" Foreground="{x:Static app:Palette.Accent}" />
       </StackPanel>
     </DockPanel>
 
@@ -34,7 +35,7 @@
         </ListBox.ItemsPanel>
       </ListBox>
       <CheckBox DockPanel.Dock="Right" Content="SDK debug logging" IsChecked="{Binding SdkDebugLogging}" Margin="16,0,0,0"
-                ToolTip.Tip="Off by default. Turn it on when OPSWAT support asks for the log; it makes scans slower. A change applies the next time the app starts." />
+                ToolTip.Tip="Off by default. Turn it on when OPSWAT support asks for the log; it makes scans slower. On Windows a change applies at once (the SDK is restarted); on macOS and Linux it applies the next time the app starts." />
       <TextBox Text="{Binding LogSearch}" Watermark="Search the app log: show only the lines that contain this text" CornerRadius="8" />
     </DockPanel>
 

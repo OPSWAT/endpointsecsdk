@@ -7,12 +7,18 @@
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-    <StackPanel Grid.Row="0" Margin="0,0,0,14">
-      <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
-      <TextBlock Text="Vulnerabilities" Classes="title" />
-      <TextBlock Text="Inspect the findings behind this endpoint's vulnerability score. Every CVE here applies to an installed version. Method 50505, from the offline data file v2mod.dat."
-                 Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
-    </StackPanel>
+    <DockPanel Grid.Row="0" Margin="0,0,0,14">
+      <!-- Tri is OPSWAT's public vulnerability intelligence site -->
+      <HyperlinkButton DockPanel.Dock="Right" Content="Open Tri (tri.opswat.com)" NavigateUri="https://tri.opswat.com"
+                       VerticalAlignment="Bottom" Padding="0" Margin="16,0,0,0"
+                       ToolTip.Tip="OPSWAT's vulnerability intelligence site. Select a CVE below for a link straight to its page there." />
+      <StackPanel>
+        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="Vulnerabilities" Classes="title" />
+        <TextBlock Text="Inspect the findings behind this endpoint's vulnerability score. Every CVE here applies to an installed version. Method 50505, from the offline data file v2mod.dat."
+                   Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+      </StackPanel>
+    </DockPanel>
 
     <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
       <Border Classes="card" Padding="20,14" Margin="0,0,12,0">

@@ -20,6 +20,8 @@
     <AvaloniaResource Include="Assets\**" />
     <!-- The sample policy sits next to the app so it can be edited without rebuilding. -->
     <None Update="sample-policy.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The expected results of the self-test (see SelfTest/SelfTest.cs), one file per platform. -->
+    <EmbeddedResource Include="SelfTest\Expected\*.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Oesis.Core\Oesis.Core.csproj" />

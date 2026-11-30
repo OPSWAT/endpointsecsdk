@@ -1,17 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:core="using:Oesis.Core"
+             xmlns:app="using:Oesis.Showcase"
              xmlns:vm="using:Oesis.Showcase.ViewModels"
              x:Class="Oesis.Showcase.Views.BuildPage"
              x:DataType="vm:MainViewModel">
 
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,*">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,14">
       <TextBlock Text="DEVELOPER" Classes="eyebrow" />
       <TextBlock Text="Build" Classes="title" />
       <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
-                 Text="Which build of the SDK engine and which data are on this machine. The engine is the code (libwaapi); the analog and compliance data are what it knows about products, CVEs and patches, and are published daily." />
+                 Text="Which build of the SDK engine and which data are on this machine. The engine is the code (libwaapi); the analog and compliance data are what it knows about products, CVEs and patches, and are published daily. Below: the files a deployment ships, by module, and how often each is published." />
     </StackPanel>
 
     <Border Grid.Row="1" Classes="card" Margin="0,0,0,12">
@@ -36,6 +37,50 @@
           <DataGridTextColumn Header="BUILD" Binding="{Binding Build}" x:DataType="core:BuildComponent" Width="190" />
           <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="core:BuildComponent" Width="160" />
           <DataGridTextColumn Header="DOWNLOADED" Binding="{Binding Downloaded}" x:DataType="core:BuildComponent" Width="160" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- The files of a deployment: which module needs which, and how often each is published -->
+    <StackPanel Grid.Row="3" Margin="0,14,0,10" Spacing="8">
+      <TextBlock Text="FILES TO DEPLOY ON THIS PLATFORM" Classes="eyebrow" Margin="0" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily." />
+      <ItemsControl ItemsSource="{Binding ModuleSizes}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ModuleSize">
+            <Border Classes="card" Padding="16,12" Margin="0,0,10,0">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Module}" Classes="label" />
+                <TextBlock Text="{Binding Total}" Classes="number" />
+                <TextBlock Classes="muted" TextWrapping="Wrap">
+                  <Run Text="{Binding Engine}" /><Run Text=" engine, every 2 weeks" />
+                </TextBlock>
+                <TextBlock Foreground="{x:Static app:Palette.Warning}" TextWrapping="Wrap">
+                  <Run Text="{Binding Data}" /><Run Text=" data, every 4 hours" />
+                </TextBlock>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <Border Grid.Row="4" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding DeploymentFiles}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:DeploymentFileRow" Width="210" />
+          <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:DeploymentFileRow" Width="85" SortMemberPath="Bytes" />
+          <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DeploymentFileRow" Width="85" />
+          <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Cadence}" x:DataType="vm:DeploymentFileRow" Width="125" />
+          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="105" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="90" />
+          <DataGridTextColumn Header="APPREMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="135" />
+          <DataGridTextColumn Header="ON DISK SINCE" Binding="{Binding Modified}" x:DataType="vm:DeploymentFileRow" Width="155" />
+          <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>

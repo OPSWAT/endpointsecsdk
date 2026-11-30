@@ -358,7 +358,100 @@ public sealed record CatalogRow(SupportedProduct Entry)
         ? "Not supported"
         : Entry.AppRemoverVersions.Count == 0 ? "Supported" : $"Supported for versions {string.Join(", ", Entry.AppRemoverVersions.TakeLast(10))}";
 
+    // ---- The newest patch in the catalogue (patch_aggregation_v2.json), when there is one ----
+
+    public CatalogPatch? Patch { get; init; }
+    public bool HasPatch => Patch is not null;
+    public string PatchVersion => Patch?.Version ?? "";
+    /// <summary>Year-month-day, so the column sorts by date.</summary>
+    public string PatchDate => Patch?.Released?.ToString("yyyy-MM-dd") ?? "";
+    public string PatchLatest => Patch is null ? "No patch record in the catalogue for this signature"
+        : $"{Patch.Version}, released {(PatchDate == "" ? "on a date the catalogue does not give" : PatchDate)}";
+    public string PatchUrl => Patch?.Main?.Url is { Length: > 0 } url ? url : "Not listed";
+    public string PatchHash => Patch?.Main?.Sha256 is { Length: > 0 } hash ? hash : "Not listed";
+    public string PatchPackages => Patch is null ? "" : Patch.Packages.Count <= 1 || Patch.Main is null
+        ? ""
+        : $"Shown: {Describe(Patch.Main)}. The catalogue has {Patch.Packages.Count} packages for this patch, one per language or architecture.";
+
+    // ---- Rollback: the earlier versions OPSWAT has approved as rollback targets (is_rollback_target) ----
+
+    public IReadOnlyList<RollbackTarget> RollbackTargets { get; init; } = [];
+    public bool CanRollBack => RollbackTargets.Count > 0;
+    public string RollbackSupport => CanRollBack ? "Yes" : "";
+    public string RollbackSummary => !CanRollBack
+        ? "Not supported: the catalogue has no approved rollback target for this signature"
+        : $"Supported: {RollbackTargets.Count} approved target version{(RollbackTargets.Count == 1 ? "" : "s")}, " +
+          string.Join(", ", RollbackTargets.Take(6).Select(t => t.ReleaseDate == "" ? t.Version : $"{t.Version} ({t.ReleaseDate})")) +
+          (RollbackTargets.Count > 6 ? ", …" : "");
+
+    // More of the patch record. Each is "" when there is no patch, so the grid column stays empty.
+    public string PatchReboot => Patch?.RequiresRestart ?? "";
+    public string PatchRebootDetail => Patch is null ? "" :
+        Words(Patch.RequiresRestart) + (Patch.RestartType is "" or "unspecified" ? "" : $"  ·  restart type: {Patch.RestartType}");
+    public string PatchArchitectures => Patch is null ? "" : Patch.Architectures.Count == 0 ? "Not stated" : string.Join(", ", Patch.Architectures);
+    public string PatchInstallNotes => Patch is null ? "" :
+        $"Close the application first: {Words(Patch.RequiresCloseFirst)}  ·  uninstall the old version first: {Words(Patch.RequiresUninstallFirst)}  ·  " +
+        $"background install: {Words(Patch.BackgroundPatching)}  ·  fresh install: {Words(Patch.FreshInstallable)}";
+    public string PatchRecord => Patch is null ? "" :
+        $"{Patch.PatchId}  ·  source: {Words(Patch.DataSource)}  ·  last changed {(Patch.LastModified == "" ? "not stated" : Patch.LastModified)}" +
+        (Patch.CvesResolved > 0 ? $"  ·  resolves {Patch.CvesResolved} listed CVEs" : "");
+    public Uri? PatchEulaUrl => Uri.TryCreate(Patch?.Eula, UriKind.Absolute, out Uri? link) && link.Scheme.StartsWith("http") ? link : null;
+    public bool HasPatchEula => PatchEulaUrl is not null;
+
+    /// <summary>Every installer of the patch: architecture, language, URL and SHA-256. The first 12 are shown.</summary>
+    public IReadOnlyList<PackageRow> PatchPackageRows => Patch is null ? [] : [.. Patch.Packages.Take(12).Select(p => new PackageRow(p))];
+    public string PatchPackagesHeading => Patch is null ? "" : Patch.Packages.Count <= 12
+        ? $"ALL {Patch.Packages.Count} PACKAGES OF THIS PATCH"
+        : $"THE FIRST 12 OF {Patch.Packages.Count} PACKAGES OF THIS PATCH";
+
+    private static string Words(string value) => value == "" ? "not stated" : value;
+
+    /// <summary>The vendor's release notes, when the catalogue links to them.</summary>
+    public Uri? PatchNotesUrl => Uri.TryCreate(Patch?.ReleaseNotes, UriKind.Absolute, out Uri? link) && link.Scheme.StartsWith("http") ? link : null;
+    public bool HasPatchNotes => PatchNotesUrl is not null;
+
+    private static string Describe(PatchPackage package) =>
+        string.Join(", ", new[] { string.Join("/", package.Architectures), string.Join("/", package.Languages.Take(3)) }.Where(part => part != "")) is { Length: > 0 } text
+            ? text : "the first package";
+
     private static string Yes(bool value) => value ? "Yes" : "";
+}
+
+/// <summary>One SDK file on the Build page: its size, kind, and the modules that need it.</summary>
+public sealed record DeploymentFileRow(SdkFile File)
+{
+    public string Name => File.Name;
+    public long Bytes => File.Bytes;
+    public string Size => File.Bytes >= 1048576 ? $"{File.Bytes / 1048576.0:F1} MB" : $"{File.Bytes / 1024.0:F0} KB";
+    public string Kind => File.IsData ? "Data" : "Engine";
+    public string Cadence => File.IsData ? "Every 4 hours" : "Every 2 weeks";
+    public string Posture => File.Posture ? "Yes" : "";
+    public string Patch => File.Patch ? "Yes" : "";
+    public string AppRemover => File.AppRemover ? "Yes" : "";
+    public string Modified => File.Modified.ToString("yyyy-MM-dd HH:mm");
+    public string Purpose => File.Purpose;
+}
+
+/// <summary>How much one module needs on disk, core files included, split into engine and data.</summary>
+public sealed record ModuleSize(string Module, string Total, string Engine, string Data)
+{
+    public static ModuleSize Of(string module, IEnumerable<SdkFile> files)
+    {
+        SdkFile[] list = [.. files];
+        static string Megabytes(long bytes) => $"{bytes / 1048576.0:F0} MB";
+        return new ModuleSize(module, Megabytes(list.Sum(f => f.Bytes)),
+            Megabytes(list.Where(f => !f.IsData).Sum(f => f.Bytes)), Megabytes(list.Where(f => f.IsData).Sum(f => f.Bytes)));
+    }
+}
+
+/// <summary>One installer file of a patch, for the list on the Patch Catalog page.</summary>
+public sealed record PackageRow(PatchPackage Package)
+{
+    public string Target =>
+        (Package.Architectures.Count == 0 ? "any architecture" : string.Join("/", Package.Architectures)) + "  ·  " +
+        (Package.Languages.Count == 0 ? "any language" : string.Join(", ", Package.Languages.Take(6)) + (Package.Languages.Count > 6 ? ", …" : ""));
+    public string Url => Package.Url == "" ? "No download URL listed" : Package.Url;
+    public string Sha256 => Package.Sha256 == "" ? "No SHA-256 listed" : Package.Sha256;
 }
 
 /// <summary>One installed application on the AppRemover page, with what the support chart says about removing it.</summary>

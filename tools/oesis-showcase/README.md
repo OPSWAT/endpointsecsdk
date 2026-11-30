@@ -22,6 +22,7 @@ It is written to be read. The SDK code is a small library, `Oesis.Core`, that yo
 - [Command line](#command-line)
 - [How it is built](#how-it-is-built)
 - [Which methods work with which product](#which-methods-work-with-which-product)
+- [Testing every page](#testing-every-page)
 - [Known SDK issue on macOS and Linux](#known-sdk-issue-on-macos-and-linux)
 - [Platforms](#platforms)
 
@@ -84,7 +85,9 @@ The side bar has Overview and four sections that open and close.
 | Vulnerability & patch | Applications | Installed products with categories, CVEs, the raw `GetProductVulnerability` and `GetLatestInstaller` replies, patch install, rollback, CSV export | 0, 100, 50505, 50300, 50301, 40000 |
 | Vulnerability & patch | Vulnerabilities | Every CVE that applies to an installed version: installed version, finding and available update side by side, CVSS, EPSS, weakness, dates, fix, references, a link to tri.opswat.com, and "Inspect SDK call" | 50520, 50505 |
 | Vulnerability & patch | BIOS and drivers | BIOS version, installed drivers with the patch available for each, and a button to install an update (Windows) | 50900, 50901, 50902, 50903 |
-| Vulnerability & patch | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters | none: reads the catalogue files |
+| Vulnerability & patch | Endpoint Detection | Finding CVEs on the endpoint, step by step with live SDK calls: a picture of the workflow (endpoint, your server, your database) that animates as it runs, and the files and databases the endpoint needs with their sizes | `ConsumeOfflineVmodDatabase` 50520, `DetectProducts` 0, `GetVersion` 100, `GetProductVulnerability` 50505 |
+| Vulnerability & patch | Centralized Detection | The same result worked out on a server: the endpoint sends a small inventory and an emulated partner server matches it against the catalogue files, consolidates and stores it in a database. Shows each step, the script it corresponds to, the files needed on each side, and a comparison with endpoint detection | endpoint: `DetectProducts` 0, `GetVersion` 100. Server: none, it reads the catalogue files |
+| Vulnerability & patch | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters. For each: the latest patch's version, release date, download URL and SHA-256, and whether rollback is supported. The catalogue has no download size, so **Check size** asks the vendor's download server | none: reads the catalogue files |
 | Vulnerability & patch | Vulnerability Catalog | Every CVE in the OESIS catalogue (about 120,000), searchable, with details and affected products | none: reads the catalogue files |
 | Removal | AppRemover | The installed applications the SDK can uninstall silently, with an Uninstall action | 40000 |
 | Developer | Console | Choose a category (Core, Posture, VAPM, AppRemover, Device, Advanced), a method and an application; run it; read the reply. Lists every method in the SDK documentation, with a link to each method's documentation | any |
@@ -132,7 +135,7 @@ The Build page shows when the licence runs out. Contact oem@opswat.com for an ev
 - **Last scan.** The app saves every SDK reply of a scan and opens with it next time, so the pages are filled within seconds. It then scans again in the background and replaces what is on screen in one go when the new scan is complete. The status bar always says which scan you are looking at: "Saved scan from ..." or "Scanned ...".
 - **Updates.** At launch, and when you press **Update SDK and data**, the app runs the repository's SDK downloader to fetch the latest SDK and `analog.zip`, then scans. Files that have not changed are not downloaded again. If the update fails, the SDK already on the machine is used. `--no-update` skips the check at launch.
 - **App log.** Every SDK call with its request and reply, plus updates and scans. It is always on and is kept to about 10 MB. The licence and pass key are never written to it.
-- **SDK debug log (v4Debug).** The engine's own trace, which the SDK encrypts for OPSWAT support. It is off until you tick **SDK debug logging** on the Logs page, because it makes scans slower; it is kept to about 10 MB.
+- **SDK debug log (v4Debug).** The engine's own trace, which the SDK encrypts for OPSWAT support. It is off until you tick **SDK debug logging** on the Logs page, because it makes scans slower; it is kept to about 10 MB. The SDK reads this setting only in `wa_api_setup`, so on Windows ticking the box restarts the SDK and the change applies at once; on macOS and Linux it applies the next time the app starts.
 
 The saved scan and the logs are in `%LOCALAPPDATA%\OesisShowcase` on Windows and `~/.local/share/OesisShowcase` on Linux and macOS.
 
@@ -185,6 +188,11 @@ src/
     Browsers.cs          Method 2000
     DeviceInfo.cs        Method 1, 30001, 30003, 30006, 30011
     Catalog.cs           Reads the support chart: every supported product
+    CentralizedDetection.cs  Server-side CVE matching from the catalogue files, no SDK call
+    CentralizedOsDetection.cs  Server-side operating-system CVEs: Windows updates, macOS versions, Linux packages
+    OsPatches.cs         Operating-system patches and CVEs on the endpoint
+    SdkFiles.cs          Which SDK files each module needs, engine against data
+    PatchCatalog.cs      Reads the latest patch per product: version, date, URL, SHA-256
     CveCatalog.cs        Reads the catalogue's CVE file
     Methods.cs           Every SDK method, read from the SDK documentation and grouped by module
     BuildInfo.cs         Which SDK build and data are installed, and when last checked
@@ -230,6 +238,80 @@ Some methods need Administrator (root on macOS and Linux) for some products and 
 The operating system patch methods (`GetMissingPatches` and its siblings) belong to the Compliance module, so the Console lists them under both Posture and VAPM.
 
 The VAPM methods (`GetProductVulnerability`, `GetLatestInstaller` and so on) are not listed per product in the chart, so they are offered for every application; the Patch Catalog page shows which products have CVE and patch coverage. In your own product, do the same as `Posture.cs`: pick products by category from `DetectProducts`, then call the methods for that category. The code that reads the chart is `Oesis.Core/Catalog.cs`, and the filter is `Supports` in `ViewModels/MainViewModel.cs`.
+
+## Testing every page
+
+The app tests itself, the same way on Windows, macOS and Linux:
+
+```
+dotnet run --project src/Oesis.Showcase -- --self-test results
+```
+
+(or `OesisShowcase --self-test results` with a downloaded build). It opens the real window, waits for the scan, visits every page, and compares what it sees with the expected results for the platform it is running on. It exits with 0 when every check passed, 1 when a check failed and 2 when the test could not run. It needs the SDK, the licence and the `extract` folder in place, as for a normal run. It skips the SDK update check and only reads: nothing is installed, removed or rolled back, and the one Console request it sends is `GetOSInfo`.
+
+The `results` folder gets:
+
+| File | What it is |
+|------|------------|
+| `report.txt` | One line per check, pass or FAIL with the reason. Read this first |
+| `report.json` | The same, plus every value the test observed |
+| `<page>.png` | A picture of every page, and `finding-inspector.png` |
+| `page-text.json` | The text each page showed |
+
+What it checks on every page: exactly one page is showing, it has a real size and some text, no text looks like a programming error (a type name, `NaN`, a binding expression), no table heading is cut off, and Avalonia logged no warning. On the Overview it checks that the numbers drawn are the numbers of the scan. Then the checks from the expected results: row counts, which details open, which SDK calls failed.
+
+### Expected results per platform
+
+The SDK does not support the same things everywhere, so each platform has its own file in `src/Oesis.Showcase/SelfTest/Expected/`, built into the app:
+
+| File | Status |
+|------|--------|
+| `windows.json` | Verified on Windows 11, SDK 4.3.6960.0 |
+| `linux.json` | Verified on Ubuntu 24.04, SDK 4.3.5785.0 |
+| `macos.json` | Not verified: no Mac was available. It holds only the checks that do not depend on the platform |
+
+What differs, as verified:
+
+| | Windows | Linux |
+|---|---------|-------|
+| Security score (method 111) | A score out of 100 with its categories | No score: the SDK returns -11 and the card shows its message |
+| Location (method 30011) | Found | Not found: the SDK returns -12 |
+| BIOS and drivers | Installed drivers and BIOS facts | "Driver and firmware scanning is available on Windows only." |
+| AppRemover | Some installed applications can be removed | None: the support chart lists no AppRemover products |
+| SDK calls that may fail | 1002, 2000, 50300, 50902 | 111, 1007, 2000, 30011, 50300 |
+
+A check is one line, for example `{ "id": "inventory.applications", "min": 1 }`. The rules are `equals`, `min`, `max`, `contains`, `notContains`, `matches`, `includes` and `subsetOf`; `note` is printed next to the result. To test against a file of your own, add `--expected my-file.json`. Values the test observed that no check covers are listed at the end of `report.txt`, which is where to start when filling in `macos.json`. The code is `SelfTest/SelfTest.cs`; to observe something new, add an `Observe(...)` line there and a check to each file.
+
+## Endpoint detection and centralized detection
+
+There are two ways to find the CVEs of the applications on a device, and the app shows both.
+
+| | Endpoint detection | Centralized detection |
+|---|---|---|
+| Where CVEs are matched | On the endpoint, inside the SDK | On your server, in your own code |
+| On the endpoint | The SDK and its databases: `v2mod.dat` for applications, `wuov2.dat` and `wiv-lite.dat` for the operating system | The SDK only |
+| SDK calls | `ConsumeOfflineVmodDatabase`, `LoadPatchDatabase`, `DetectProducts`, `GetVersion`, `GetProductVulnerability` | `DetectProducts`, `GetVersion`; for the operating system `GetOSInfo`, `GetMissingPatches`, `GetInstalledPatches` |
+| What the endpoint sends | The finished result | A few kilobytes: applications and versions, the operating system and its updates |
+| On the server | Nothing from OPSWAT | The catalogue files from `analog.zip`, refreshed daily |
+| When a new CVE is published | Each endpoint needs the new database, then scans again | The server matches the inventories it already has |
+
+Both pages draw the workflow as a picture (endpoint, your server, your database) and animate the part that is working while a run is in progress. The server and the database are emulated: the server steps run inside the app, and the database is a JSON file. Everything the emulated server writes is under `partner-server` in the app's data folder: the inventory it received, `ca-result.json` or `ea-result.json`, and `database/endpoint_vulnerabilities.json`.
+
+Both modes cover the installed applications and the operating system.
+
+- **Applications.** The server side is `Oesis.Core/CentralizedDetection.cs`, a C# version of `scan-ca-third-party.py` and `map_ca_third_party.py` in `tools/python-vapm-scanner/centralized-assessment`. Like the Python script, it compares versions by their numbers and skips CVEs that apply to one release channel only, so the two modes can differ for some products.
+- **Operating system.** The endpoint side is `Oesis.Core/OsPatches.cs` and the server side is `Oesis.Core/CentralizedOsDetection.cs`, from `scan-ca-osdetails.py`, `scan-ea-osdetails.py` and `map_ca_osdetails.py`. On Windows the server follows the update history: CVEs fixed by the missing updates, less those fixed by updates they replace and by what is installed. It reads `kb_info.json` and `vuln_system_associations.json`; the second is about 1 GB and is read as a stream, a few megabytes at a time. The macOS (version ranges) and Linux (package versions) matching is ported too, but has only been run on Windows. Endpoint detection of operating-system CVEs is shown for Windows only.
+
+The operating-system steps make live SDK calls (`GetMissingPatches` and `GetInstalledPatches` take about 20 seconds each, the endpoint's own OS lookup about a minute), so a run takes one to two minutes.
+
+## Which files to deploy
+
+The Build page lists the SDK files on this platform with their sizes and the modules that need them, and totals them for Posture, Patch and AppRemover. There are two kinds:
+
+- **Engine files** are the SDK's code (`libwaapi` and the module libraries). OPSWAT releases them about every 2 weeks.
+- **Data files** are what the engine knows: `libwaresource` and the `.dat` databases. OPSWAT publishes them about every 4 hours; fetch them at least daily.
+
+The mapping of library to module is from the SDK documentation ("Binaries" in `docs/html/c_sdk.html`) and is in `Oesis.Core/SdkFiles.cs`.
 
 ## Known SDK issue on macOS and Linux
 

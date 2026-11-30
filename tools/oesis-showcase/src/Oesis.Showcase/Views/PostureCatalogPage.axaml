@@ -54,8 +54,8 @@
           <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:CatalogRow" Width="140" />
           <DataGridTextColumn Header="OS" Binding="{Binding Platform}" x:DataType="vm:CatalogRow" Width="85" />
           <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:CatalogRow" Width="130" />
-          <DataGridTextColumn Header="METHODS" Binding="{Binding MethodCount}" x:DataType="vm:CatalogRow" Width="95" />
-          <DataGridTextColumn Header="ADMIN" Binding="{Binding AdminCount}" x:DataType="vm:CatalogRow" Width="80" />
+          <DataGridTextColumn Header="METHODS" Binding="{Binding MethodCount}" x:DataType="vm:CatalogRow" Width="110" />
+          <DataGridTextColumn Header="ADMIN" Binding="{Binding AdminCount}" x:DataType="vm:CatalogRow" Width="95" />
           <DataGridTemplateColumn Header="CERTIFIED" SortMemberPath="Certification" Width="105">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate x:DataType="vm:CatalogRow">

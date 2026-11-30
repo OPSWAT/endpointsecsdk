@@ -48,6 +48,8 @@ internal static class Screenshot
                 if (page == "Patch Catalog")
                     viewModel.SelectedVapmEntry = viewModel.VapmCatalog.FirstOrDefault(r => r.Name == "Google Chrome")
                         ?? viewModel.VapmCatalog.FirstOrDefault();
+                if (page == "Endpoint Detection") await viewModel.RunEndpointDetectionAsync();
+                if (page == "Centralized Detection") await viewModel.RunCentralDetectionAsync();
                 if (page == "Vulnerabilities")
                     viewModel.SelectedCve = viewModel.AllCves.FirstOrDefault();
                 if (page == "AppRemover")
