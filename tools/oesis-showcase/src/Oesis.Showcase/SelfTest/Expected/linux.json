@@ -1,6 +1,6 @@
 {
   "platform": "linux",
-  "verified": "2026-11-26 on Ubuntu 24.04.5 LTS (Hyper-V virtual machine), SDK for Linux 4.3.5785.0: every check passed except ui.cutOffColumnHeadings. The headings were fixed on 2026-11-30 and that fix has not been run on Linux yet",
+  "verified": "2026-11-30 on Ubuntu 24.04.5 LTS (Hyper-V virtual machine), SDK for Linux 4.3.5785.0: every check passed",
   "checks": [
     {"id": "app.problem", "equals": "", "note": "the SDK loaded and the licence was accepted"},
     {"id": "app.pages", "min": 16},
