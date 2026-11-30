@@ -37,6 +37,7 @@ public static class Icons
         "Vulnerabilities" => "scan-line",
         "Endpoint Detection" => "laptop",
         "Centralized Detection" => "layers-3",
+        "Fleet" => "boxes",
         "BIOS and drivers" => "cpu",
         "Patch Catalog" => "library",
         "Vulnerability Catalog" => "database",

@@ -6,7 +6,7 @@
              x:Class="Oesis.Showcase.Views.BuildPage"
              x:DataType="vm:MainViewModel">
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,2*,Auto,3*">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,14">
       <TextBlock Text="DEVELOPER" Classes="eyebrow" />
@@ -46,6 +46,25 @@
       <TextBlock Text="FILES TO DEPLOY ON THIS PLATFORM" Classes="eyebrow" Margin="0" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily." />
+      <!-- The two totals asked for most: all the libraries, and the least that runs the SDK -->
+      <Border Classes="card" Padding="16,12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding RunSdkTotals}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding RunSdkParts}" Classes="muted" TextWrapping="Wrap" />
+          <!-- Size a deployment: tick the modules you use -->
+          <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Copy sizing sheet" Click="CopySizingSheet" CornerRadius="8" Margin="12,0,0,0"
+                    ToolTip.Tip="Copies the files, sizes and update schedule for the ticked modules as text" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <TextBlock Text="Size a deployment:" Classes="muted" VerticalAlignment="Center" />
+              <CheckBox Content="Posture" IsChecked="{Binding SizePosture}" />
+              <CheckBox Content="Patch" IsChecked="{Binding SizePatch}" />
+              <CheckBox Content="AppRemover" IsChecked="{Binding SizeAppRemover}" />
+              <TextBlock Text="{Binding SizingTotal}" Foreground="{x:Static app:Palette.Accent}" VerticalAlignment="Center" />
+            </StackPanel>
+          </DockPanel>
+        </StackPanel>
+      </Border>
       <ItemsControl ItemsSource="{Binding ModuleSizes}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>

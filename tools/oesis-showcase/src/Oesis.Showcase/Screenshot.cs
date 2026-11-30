@@ -48,8 +48,20 @@ internal static class Screenshot
                 if (page == "Patch Catalog")
                     viewModel.SelectedVapmEntry = viewModel.VapmCatalog.FirstOrDefault(r => r.Name == "Google Chrome")
                         ?? viewModel.VapmCatalog.FirstOrDefault();
+                if (page == "Access policy")
+                {
+                    // Watch: wait for the first live re-check of the security products.
+                    viewModel.WatchPosture = true;
+                    for (int waited = 0; waited < 90 && !viewModel.WatchStatus.Contains("last checked"); waited++) await Task.Delay(1000);
+                    viewModel.WatchPosture = false;
+                }
                 if (page == "Endpoint Detection") await viewModel.RunEndpointDetectionAsync();
                 if (page == "Centralized Detection") await viewModel.RunCentralDetectionAsync();
+                if (page == "Fleet")
+                {
+                    await viewModel.MatchFleetAsync(addSamples: true);
+                    viewModel.SelectedFleetCve = viewModel.FleetCves.FirstOrDefault();
+                }
                 if (page == "Vulnerabilities")
                     viewModel.SelectedCve = viewModel.AllCves.FirstOrDefault();
                 if (page == "AppRemover")
@@ -85,6 +97,22 @@ internal static class Screenshot
                 inspected.Render(window);
                 inspected.Save(Path.Combine(folder, "finding-inspector.png"));
             }
+            viewModel.ShowCalls = false;
+
+            // The guided tour, at the stop that opens the SDK inspector, and the selected call as code.
+            viewModel.StartTourCommand.Execute(null);
+            for (int stop = 0; stop < 3; stop++) viewModel.TourNextCommand.Execute(null);
+            await Task.Delay(1000);
+            using (var tour = new RenderTargetBitmap(
+                       new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
+            {
+                tour.Render(window);
+                tour.Save(Path.Combine(folder, "tour.png"));
+            }
+            File.WriteAllText(Path.Combine(folder, "call-as-code.txt"), string.Join(Environment.NewLine + Environment.NewLine,
+                new[] { "C#", "Python", "C++" }.Select(language => viewModel.SelectedCallAsCode(language))));
+            File.WriteAllText(Path.Combine(folder, "sizing-sheet.txt"), viewModel.SizingSheet);
+            viewModel.EndTourCommand.Execute(null);
             viewModel.ShowCalls = false;
 
             // The SDK calls panel minimized.

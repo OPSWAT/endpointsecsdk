@@ -362,7 +362,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // (vulnerability and patch management), and the tools a developer integrating the SDK uses.
     public string[] TopPages { get; } = ["Overview"];
     public string[] PosturePages { get; } = ["Compliance", "Access policy", "Browsers", "Location", "Device", "Posture Catalog"];
-    public string[] VapmPages { get; } = ["Applications", "Vulnerabilities", "Endpoint Detection", "Centralized Detection", "BIOS and drivers", "Patch Catalog", "Vulnerability Catalog"];
+    public string[] VapmPages { get; } = ["Applications", "Vulnerabilities", "Endpoint Detection", "Centralized Detection", "Fleet", "BIOS and drivers", "Patch Catalog", "Vulnerability Catalog"];
     public string[] AppRemoverPages { get; } = ["AppRemover"];
     public string[] DeveloperPages { get; } = ["Console", "Build", "Logs"];
 
@@ -407,6 +407,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Set(ref _selectedPage, value ?? _selectedPage);
             if (_selectedPage == "Logs") RefreshLog();
             if (_selectedPage == "Vulnerability Catalog") _ = LoadCveCatalogAsync();
+            if (_selectedPage == "Fleet" && !_fleetLoaded) _ = MatchFleetAsync(addSamples: false);
 
             Changed(nameof(SelectedGroup)); Changed(nameof(Breadcrumb));
 
@@ -456,6 +457,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ModuleSizes.Add(ModuleSize.Of("PATCH", files.Where(f => f.Patch)));
             ModuleSizes.Add(ModuleSize.Of("APPREMOVER", files.Where(f => f.AppRemover)));
             ModuleSizes.Add(ModuleSize.Of("EVERYTHING", files));
+            ShowRunSdkTotals();
         }
         catch (IOException problem)
         {

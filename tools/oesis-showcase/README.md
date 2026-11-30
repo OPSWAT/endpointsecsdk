@@ -87,6 +87,7 @@ The side bar has Overview and four sections that open and close.
 | Vulnerability & patch | BIOS and drivers | BIOS version, installed drivers with the patch available for each, and a button to install an update (Windows) | 50900, 50901, 50902, 50903 |
 | Vulnerability & patch | Endpoint Detection | Finding CVEs on the endpoint, step by step with live SDK calls: a picture of the workflow (endpoint, your server, your database) that animates as it runs, and the files and databases the endpoint needs with their sizes | `ConsumeOfflineVmodDatabase` 50520, `DetectProducts` 0, `GetVersion` 100, `GetProductVulnerability` 50505 |
 | Vulnerability & patch | Centralized Detection | The same result worked out on a server: the endpoint sends a small inventory and an emulated partner server matches it against the catalogue files, consolidates and stores it in a database. Shows each step, the script it corresponds to, the files needed on each side, and a comparison with endpoint detection | endpoint: `DetectProducts` 0, `GetVersion` 100. Server: none, it reads the catalogue files |
+| Vulnerability & patch | Fleet | Many endpoints on the emulated server: which endpoints have a given CVE or product, the CVEs found across all of them, and a button that matches every stored inventory again as a server would when a new catalogue arrives. Six sample endpoints can be added | none: the server reads the catalogue files |
 | Vulnerability & patch | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters. For each: the latest patch's version, release date, download URL and SHA-256, and whether rollback is supported. The catalogue has no download size, so **Check size** asks the vendor's download server | none: reads the catalogue files |
 | Vulnerability & patch | Vulnerability Catalog | Every CVE in the OESIS catalogue (about 120,000), searchable, with details and affected products | none: reads the catalogue files |
 | Removal | AppRemover | The installed applications the SDK can uninstall silently, with an Uninstall action | 40000 |
@@ -192,6 +193,7 @@ src/
     CentralizedOsDetection.cs  Server-side operating-system CVEs: Windows updates, macOS versions, Linux packages
     OsPatches.cs         Operating-system patches and CVEs on the endpoint
     SdkFiles.cs          Which SDK files each module needs, engine against data
+    Fleet.cs             Many endpoints on a server: store inventories, match them all, sample endpoints
     PatchCatalog.cs      Reads the latest patch per product: version, date, URL, SHA-256
     CveCatalog.cs        Reads the catalogue's CVE file
     Methods.cs           Every SDK method, read from the SDK documentation and grouped by module
@@ -281,6 +283,14 @@ What differs, as verified:
 | SDK calls that may fail | 1002, 2000, 50300, 50902 | 111, 1007, 2000, 30011, 50300 |
 
 A check is one line, for example `{ "id": "inventory.applications", "min": 1 }`. The rules are `equals`, `min`, `max`, `contains`, `notContains`, `matches`, `includes` and `subsetOf`; `note` is printed next to the result. To test against a file of your own, add `--expected my-file.json`. Values the test observed that no check covers are listed at the end of `report.txt`, which is where to start when filling in `macos.json`. The code is `SelfTest/SelfTest.cs`; to observe something new, add an `Observe(...)` line there and a check to each file.
+
+## Giving a demo
+
+- **Tour.** The **Tour** button in the top bar walks through eleven stops in the order a demo tells the story: the score, why it is what it is, the SDK call behind a finding, what can be patched, the two detection modes, the fleet, access decisions, the Console and what you would ship. Each stop opens its page, selects something worth showing and gives a line to say. The stops are `BuildTour` in `ViewModels/MainViewModel.Showcase.cs`; edit them to tell your own story.
+- **Fleet.** Run Centralized Detection, then open Fleet and choose **Add sample endpoints**. Pick a CVE on the right to see which endpoints have it. **Match the fleet again** is what a server does when a new catalogue arrives: no endpoint is contacted.
+- **Access policy that reacts.** Tick **Watch** on the Access policy page. The security products are asked again every 20 seconds, so turning off the firewall or real-time protection changes a decision while you talk.
+- **Copy as code.** Select any call in the SDK inspector and copy it as C#, Python or C++.
+- **Sizing sheet.** On the Build page, tick the modules a partner needs and choose **Copy sizing sheet** for the files, sizes and update schedule as text.
 
 ## Endpoint detection and centralized detection
 

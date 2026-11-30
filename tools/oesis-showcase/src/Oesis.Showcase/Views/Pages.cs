@@ -59,7 +59,18 @@ public partial class LocationPage : UserControl { public LocationPage() => Initi
 
 public partial class DevicePage : UserControl { public DevicePage() => InitializeComponent(); }
 
-public partial class BuildPage : UserControl { public BuildPage() => InitializeComponent(); }
+public partial class BuildPage : UserControl
+{
+    public BuildPage() => InitializeComponent();
+
+    /// <summary>"Copy sizing sheet": the files, sizes and update schedule for the ticked modules, as text.</summary>
+    private async void CopySizingSheet(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(viewModel.SizingSheet);
+        if (sender is Button button) button.Content = "Copied";
+    }
+}
 
 public partial class AppRemoverPage : UserControl { public AppRemoverPage() => InitializeComponent(); }
 
@@ -69,7 +80,22 @@ public partial class LogsPage : UserControl { public LogsPage() => InitializeCom
 
 public partial class ConsolePage : UserControl { public ConsolePage() => InitializeComponent(); }
 
-public partial class CallsPanel : UserControl { public CallsPanel() => InitializeComponent(); }
+public partial class CallsPanel : UserControl
+{
+    public CallsPanel() => InitializeComponent();
+
+    /// <summary>"Copy as C#", "Python" or "C++": puts the selected call on the clipboard as code.</summary>
+    private async void CopyAsCode(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || sender is not Button { Tag: string language }) return;
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+
+        await clipboard.SetTextAsync(viewModel.SelectedCallAsCode(language));
+        Copied.Text = $"Copied as {language}. Copy as";
+    }
+}
+
+public partial class FleetPage : UserControl { public FleetPage() => InitializeComponent(); }
 
 public partial class ApplicationsPage : UserControl
 {

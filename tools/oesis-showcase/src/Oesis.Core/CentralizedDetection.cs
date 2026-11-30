@@ -229,9 +229,14 @@ public static partial class CentralizedDetection
             .ToArray();
         if (candidates.Length == 0) return "";
 
-        // Prefer the association marked as the latest; otherwise take the first that matches.
-        var chosen = candidates.FirstOrDefault(a => a.IsLatest, candidates[0]);
-        return index.LatestByPatchId.GetValueOrDefault(chosen.PatchId, "");
+        // Prefer the associations marked as the latest. A product can have several (Firefox has
+        // a release line and an ESR line under one product id), so take the highest version.
+        var latest = candidates.Where(a => a.IsLatest).ToArray();
+        return (latest.Length > 0 ? latest : candidates)
+            .Select(a => index.LatestByPatchId.GetValueOrDefault(a.PatchId, ""))
+            .Where(version => ParseVersion(version) is not null)
+            .OrderByDescending(version => ParseVersion(version)!, Comparer<long[]>.Create(Compare))
+            .FirstOrDefault("");
     }
 
     /// <summary>All the server steps for one product, given the loaded indexes.</summary>

@@ -8,7 +8,15 @@
   <Grid RowDefinitions="Auto,*">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,16">
-      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <DockPanel>
+        <!-- Watch: ask the security products again every 20 seconds, so the decisions react to the device -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom">
+          <TextBlock Text="{Binding WatchStatus}" Foreground="{x:Static app:Palette.Accent}" VerticalAlignment="Center" />
+          <CheckBox Content="Watch" IsChecked="{Binding WatchPosture}"
+                    ToolTip.Tip="Checks the device again every 20 seconds. Turn off the firewall or real-time protection and watch a decision change." />
+        </StackPanel>
+        <TextBlock Text="POSTURE" Classes="eyebrow" />
+      </DockPanel>
       <TextBlock Text="Access policy" Classes="title" />
       <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
                  Text="Device posture deciding access, as a VPN client, secure browser or gateway would use it. Tick what each resource requires; the decisions below update at once. A check that cannot be verified does not pass." />
