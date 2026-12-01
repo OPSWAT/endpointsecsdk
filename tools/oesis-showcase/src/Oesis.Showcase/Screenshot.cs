@@ -131,6 +131,21 @@ internal static class Screenshot
                 popup.Close();
             }
 
+            // The pop-up with an application's whole GetProductVulnerability result.
+            if (viewModel.Products.OrderByDescending(p => p.CveCount).FirstOrDefault() is { } most)
+            {
+                var dialog = new Views.CveJsonWindow { DataContext = await viewModel.ReadProductJsonAsync(most) };
+                dialog.Show(window);
+                await Task.Delay(1500);
+                using (var picture = new RenderTargetBitmap(
+                           new PixelSize((int)dialog.Bounds.Width, (int)dialog.Bounds.Height), new Vector(96, 96)))
+                {
+                    picture.Render(dialog);
+                    picture.Save(Path.Combine(folder, "product-json.png"));
+                }
+                dialog.Close();
+            }
+
             // The SDK calls panel minimized.
             viewModel.SelectedPage = "Applications";
             viewModel.ShowCalls = false;

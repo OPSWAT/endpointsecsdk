@@ -461,7 +461,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ModuleSizes.Add(ModuleSize.OfRange("VULNERABILITY",
                 files.Where(f => f.Vulnerability || f.VulnerabilityCompact),
                 files.Where(f => f.Vulnerability || f.VulnerabilityFull || f.OsData),
-                "from v2mod-vuln-oft.dat to v2mod.dat with wuov2.dat"));
+                ""));
             ModuleSizes.Add(ModuleSize.Of("PATCH", files.Where(f => f.Patch)));
             ModuleSizes.Add(ModuleSize.Of("APPREMOVER", files.Where(f => f.AppRemover)));
             ShowRunSdkTotals();
@@ -1528,10 +1528,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         else
         {
-            ApplicationMappingCount = mappings.ApplicationMappings.ToString("N0");
-            ApplicationMappingDetail = $"In the catalogue: {mappings.MappedCves:N0} CVEs across {mappings.MappedApplications:N0} applications";
+            // Every mapping in the catalogue, repeats included; the distinct pairs are in the line under it.
+            ApplicationMappingCount = mappings.AllApplicationMappings.ToString("N0");
+            ApplicationMappingDetail = $"All mappings in the catalogue. {mappings.ApplicationMappings:N0} distinct pairs: " +
+                                       $"{mappings.MappedCves:N0} CVEs, {mappings.MappedApplications:N0} applications";
             PatchMappingCount = mappings.PatchMappings.ToString("N0");
-            PatchMappingDetail = $"In the catalogue: {mappings.PatchedCves:N0} CVEs resolved by {mappings.PatchesWithCves:N0} patches";
+            PatchMappingDetail = $"All mappings in the catalogue: {mappings.PatchedCves:N0} distinct CVEs, {mappings.PatchesWithCves:N0} patches";
         }
         foreach (string name in new[] { nameof(ApplicationMappingCount), nameof(ApplicationMappingDetail), nameof(PatchMappingCount), nameof(PatchMappingDetail) })
             Changed(name);

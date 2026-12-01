@@ -32,7 +32,7 @@
         <Button x:Name="CopyButton" Content="Copy JSON" Click="CopyJson" CornerRadius="8" />
         <Button Classes="primary" Content="Close" Click="CloseWindow" />
       </StackPanel>
-      <HyperlinkButton Content="More information on Tri" NavigateUri="{Binding TriUrl}" Padding="0" VerticalAlignment="Center" />
+      <HyperlinkButton Content="More information on Tri" NavigateUri="{Binding TriUrl}" IsVisible="{Binding HasTri}" Padding="0" VerticalAlignment="Center" />
     </DockPanel>
   </Grid>
 </Window>

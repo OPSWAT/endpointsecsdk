@@ -43,6 +43,8 @@ public sealed record SupportedProduct(
 /// A mapping is one pair: this CVE affects this application, or this patch resolves this CVE.
 /// </summary>
 public sealed record CveMappings(
+    int AllApplicationMappings, // every (CVE, application) mapping in vuln_associations.json, repeats included:
+                                // the same pair appears once per operating system and version range
     int ApplicationMappings,   // distinct (CVE, application) pairs in vuln_associations.json
     int MappedCves,            // distinct CVEs with at least one application
     int MappedApplications,    // distinct applications with at least one CVE
@@ -79,7 +81,7 @@ public static class CatalogReader
         if (sdk.SupportChartFile is not string chartFile) return null;
 
         string? analog = sdk.CatalogDirectory;
-        var applicationMappings = (Pairs: 0, Cves: 0, Records: 0);
+        var applicationMappings = (All: 0, Pairs: 0, Cves: 0, Records: 0);
         Dictionary<int, int> cves = analog is null ? [] : CountCves(Path.Combine(analog, "vuln_associations.json"), out applicationMappings);
         var patchMappings = analog is null ? default : PatchCatalog.CountCveMappings(sdk);
         Dictionary<int, (string Version, string Note)> patchNotes = analog is null ? [] : ReadPatchNotes(analog);
@@ -136,7 +138,7 @@ public static class CatalogReader
         return new Catalog([.. products.OrderBy(p => p.SignatureName, StringComparer.OrdinalIgnoreCase)], published)
         {
             Mappings = analog is null ? null : new CveMappings(
-                applicationMappings.Pairs, applicationMappings.Cves, cves.Count, applicationMappings.Records,
+                applicationMappings.All, applicationMappings.Pairs, applicationMappings.Cves, cves.Count, applicationMappings.Records,
                 patchMappings.Pairs, patchMappings.Cves, patchMappings.PatchesWithCves, patchMappings.Patches),
         };
     }
@@ -230,12 +232,12 @@ public static class CatalogReader
     /// (about 85 MB), so it is read as a stream of tokens instead of being loaded whole.
     /// Each association looks like: { "v4_pids": [101], "cve": "CVE-2009-3959", ... }
     /// </summary>
-    private static Dictionary<int, int> CountCves(string path, out (int Pairs, int Cves, int Records) mappings)
+    private static Dictionary<int, int> CountCves(string path, out (int All, int Pairs, int Cves, int Records) mappings)
     {
         var cvesByProduct = new Dictionary<int, HashSet<string>>();
         mappings = default;
         if (!File.Exists(path)) return [];
-        int records = 0;
+        int records = 0, all = 0;
 
         var reader = new Utf8JsonReader(File.ReadAllBytes(path));
         var products = new List<int>();
@@ -258,6 +260,7 @@ public static class CatalogReader
             {
                 // End of one association: record its CVE against each of its products.
                 records++;
+                all += products.Count; // every mapping counts, also one that repeats an earlier pair
                 foreach (int product in products)
                 {
                     if (!cvesByProduct.TryGetValue(product, out HashSet<string>? set)) cvesByProduct[product] = set = [];
@@ -267,7 +270,8 @@ public static class CatalogReader
             }
         }
 
-        mappings = (cvesByProduct.Values.Sum(set => set.Count),
+        mappings = (all,
+                    cvesByProduct.Values.Sum(set => set.Count),
                     cvesByProduct.Values.SelectMany(set => set).Distinct().Count(),
                     records);
         return cvesByProduct.ToDictionary(p => p.Key, p => p.Value.Count);

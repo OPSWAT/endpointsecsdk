@@ -105,7 +105,7 @@ public partial class CveJsonWindow : Window
     private async void CopyJson(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not CveJsonView view || Clipboard is not { } clipboard) return;
-        await clipboard.SetTextAsync(view.Json);
+        await clipboard.SetTextAsync(view.FullJson ?? view.Json);
         CopyButton.Content = "Copied";
     }
 }
@@ -113,6 +113,16 @@ public partial class CveJsonWindow : Window
 public partial class ApplicationsPage : UserControl
 {
     public ApplicationsPage() => InitializeComponent();
+
+    /// <summary>An application's CVE count was clicked: show its whole GetProductVulnerability result in a dialog.</summary>
+    private async void ShowProductJson(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ProductRow product }) return;
+        if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this) is not Window owner) return;
+
+        CveJsonView view = await viewModel.ReadProductJsonAsync(product);
+        await new CveJsonWindow { DataContext = view }.ShowDialog(owner);
+    }
 
     /// <summary>A CVE in the list was clicked: show its raw JSON in a window of its own.</summary>
     private async void ShowCveJson(object? sender, SelectionChangedEventArgs e)

@@ -448,15 +448,15 @@ public sealed record ModuleSize(string Module, string Total, string Engine, stri
     {
         ModuleSize low = Of(module, smallest), high = Of(module, largest);
         return new ModuleSize(module, $"{low.Total.Replace(" MB", "")} to {high.Total}", low.Engine,
-            $"{low.Data.Replace(" MB", "")} to {high.Data}", note, "");
+            $"{low.Data.Replace(" MB", "")} to {high.Data}", note, $"Smallest: {low.Files}. Largest: {high.Files}");
     }
 
     public static ModuleSize Of(string module, IEnumerable<SdkFile> files, string note = "")
     {
         SdkFile[] list = [.. files];
         static string Megabytes(long bytes) => $"{bytes / 1048576.0:F0} MB";
-        // The data files are what differs between modules, so each card names its own.
-        string data = string.Join(", ", list.Where(f => f.IsData && !f.Core).Select(f => f.Name));
+        // Each card names its data files: libwaresource, which every module needs, and its own databases.
+        string data = string.Join(", ", list.Where(f => f.IsData).Select(f => f.Name));
         return new ModuleSize(module, Megabytes(list.Sum(f => f.Bytes)),
             Megabytes(list.Where(f => !f.IsData).Sum(f => f.Bytes)), Megabytes(list.Where(f => f.IsData).Sum(f => f.Bytes)),
             note, data);

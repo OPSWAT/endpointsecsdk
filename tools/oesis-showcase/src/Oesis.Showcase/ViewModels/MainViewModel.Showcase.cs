@@ -13,7 +13,12 @@ namespace Oesis.Showcase.ViewModels;
 public sealed record TourStop(string Page, string Title, string Says, Action? Arrive = null);
 
 /// <summary>What the CVE pop-out shows: the raw JSON of one CVE and a summary of what it includes.</summary>
-public sealed record CveJsonView(string Title, string Subtitle, string Json, string Summary, Uri TriUrl);
+public sealed record CveJsonView(string Title, string Subtitle, string Json, string Summary, Uri? TriUrl)
+{
+    public bool HasTri => TriUrl is not null;
+    /// <summary>The whole reply, when what is shown had to be cut. "Copy JSON" copies this.</summary>
+    public string? FullJson { get; init; }
+}
 
 /// <summary>One endpoint on the Fleet page.</summary>
 public sealed record FleetRow(FleetResult Result)
@@ -94,6 +99,80 @@ public sealed partial class MainViewModel
             int at = request.IndexOf(marker, StringComparison.Ordinal);
             return at >= 0 && (at + marker.Length >= request.Length || !char.IsDigit(request[at + marker.Length]));
         }
+    }
+
+    /// <summary>
+    /// The whole GetProductVulnerability (50505) reply for one application, for the pop-up that
+    /// opens when its CVE count is clicked, with a summary of what the reply holds.
+    /// </summary>
+    public async Task<CveJsonView> ReadProductJsonAsync(ProductRow product)
+    {
+        int signature = product.Product.Signature;
+        string title = $"{product.Name}: {product.CveCount:N0} CVE{(product.CveCount == 1 ? "" : "s")}";
+        string subtitle = $"Installed version {product.Version}  ·  the result of GetProductVulnerability (method 50505) for signature {signature}";
+
+        string marker = $"\"signature\": {signature}";
+        OesisCall? call = Calls.Select(row => row.Call).FirstOrDefault(c => c.Method == 50505 && Mentions(c.RequestJson, marker));
+        if (call is null)
+            return new CveJsonView(title, subtitle, "The SDK call for this application is no longer in the recorded calls. Use Scan again.", "", null);
+
+        return await Task.Run(() =>
+        {
+            const int shown = 60_000; // a text box with megabytes of text makes the window stop responding
+            string all = call.ResponseJson;
+            string json = all.Length <= shown ? all
+                : all[..shown] + $"\n\n… {all.Length - shown:N0} more characters not shown here. Copy JSON copies the whole reply.";
+
+            string summary;
+            try { summary = SummariseReply(JsonNode.Parse(all)?["result"] as JsonObject, all.Length); }
+            catch (JsonException) { summary = "The reply could not be read as JSON."; }
+            return new CveJsonView(title, subtitle, json, summary, null) { FullJson = all };
+        });
+
+        static bool Mentions(string request, string marker)
+        {
+            int at = request.IndexOf(marker, StringComparison.Ordinal);
+            return at >= 0 && (at + marker.Length >= request.Length || !char.IsDigit(request[at + marker.Length]));
+        }
+    }
+
+    /// <summary>What a whole GetProductVulnerability reply holds: the counts, then the fields of each CVE entry.</summary>
+    private static string SummariseReply(JsonObject? result, int characters)
+    {
+        if (result is null) return "The reply has no \"result\": the call failed. See the return code in the SDK inspector.";
+        JsonObject[] cves = [.. (result["cves"] as JsonArray ?? []).OfType<JsonObject>()];
+        var lines = new List<string>
+        {
+            $"{cves.Length:N0} CVE{(cves.Length == 1 ? "" : "s")} for the installed version, in {characters / 1024.0:N0} KB of JSON",
+        };
+
+        // The fields beside the list: has_vulnerability, severity and so on.
+        string[] other = [.. result.Where(p => p.Key != "cves" && p.Value is JsonValue).Select(p => $"{p.Key} {p.Value}")];
+        if (other.Length > 0) lines.Add("Beside the list: " + string.Join(", ", other));
+
+        if (cves.Length > 0)
+        {
+            lines.Add("By OPSWAT severity: " + string.Join(", ", cves
+                .GroupBy(c => c["severity"]?.ToString() is { Length: > 0 } s ? s : "UNKNOWN")
+                .OrderByDescending(g => g.Count())
+                .Select(g => $"{g.Count():N0} {g.Key.ToLowerInvariant()}")));
+
+            int Having(Func<JsonObject, bool> test) => cves.Count(c => c["details"] is JsonObject d && test(d));
+            lines.Add($"With a CVSS 3 score: {Having(d => d["cvss_3_0"]?["base_score"]?.ToString() is { Length: > 0 }):N0}");
+            lines.Add($"With an EPSS score: {Having(d => d["epss"] is JsonObject e && e.Any(p => p.Value?.ToString() is { Length: > 0 } v && v != "0")):N0}");
+            lines.Add($"With a fix (resolution): {Having(d => d["resolution"] is JsonArray { Count: > 0 }):N0}");
+            lines.Add($"With links to advisories: {Having(d => d["references"] is JsonArray { Count: > 0 }):N0}, " +
+                      $"{cves.Sum(c => (c["details"]?["references"] as JsonArray)?.Count ?? 0):N0} links in all");
+
+            long[] published = [.. cves.Select(c => long.TryParse(c["details"]?["published_epoch"]?.ToString(), out long s) ? s : 0).Where(s => s > 0)];
+            if (published.Length > 0)
+                lines.Add($"Published between {DateTimeOffset.FromUnixTimeSeconds(published.Min()):yyyy-MM-dd} and {DateTimeOffset.FromUnixTimeSeconds(published.Max()):yyyy-MM-dd}");
+
+            JsonObject first = cves[0];
+            lines.Add("Each entry has: " + string.Join(", ", first.Select(p => p.Key).Where(k => k != "details")
+                .Concat((first["details"] as JsonObject ?? []).Select(p => "details." + p.Key))));
+        }
+        return string.Join("\n", lines.Select(line => "•  " + line));
     }
 
     /// <summary>What a CVE entry includes, one line per field, in plain words where the field is a known one.</summary>
