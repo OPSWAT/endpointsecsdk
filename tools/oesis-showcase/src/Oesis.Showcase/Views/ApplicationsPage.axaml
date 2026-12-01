@@ -87,9 +87,15 @@
             <Run Text="CVES FOUND: " /><Run Text="{Binding CveCount}" />
           </TextBlock>
           <TextBlock Grid.Row="1" Text="None found in the installed version." Classes="muted" IsVisible="{Binding !HasCves}" />
-          <ScrollViewer Grid.Row="1" IsVisible="{Binding HasCves}">
-            <ItemsControl ItemsSource="{Binding Cves}">
-              <ItemsControl.ItemTemplate>
+          <!-- A ListBox creates only the rows on screen. An application can have over a thousand CVEs. -->
+          <ListBox Grid.Row="1" IsVisible="{Binding HasCves}" ItemsSource="{Binding Cves}" Background="Transparent" Padding="0">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+              </Style>
+            </ListBox.Styles>
+              <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:CveRow">
                   <Grid ColumnDefinitions="125,85,*" Margin="0,0,12,6">
                     <HyperlinkButton Grid.Column="0" Content="{Binding Id}" NavigateUri="{Binding TriUrl}" Padding="0"
@@ -99,9 +105,8 @@
                                ToolTip.Tip="{Binding Description}" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+              </ListBox.ItemTemplate>
+          </ListBox>
         </Grid>
 
         <!-- The raw reply the CVE list was read from -->

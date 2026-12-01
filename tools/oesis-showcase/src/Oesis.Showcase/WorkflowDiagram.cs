@@ -8,7 +8,8 @@ namespace Oesis.Showcase;
 
 /// <summary>The numbers written into the workflow picture. All are from this device and its SDK folder.</summary>
 public sealed record WorkflowFacts(
-    string EndpointFilesForEndpointMode = "",   // e.g. "58 MB": SDK files the endpoint needs to match CVEs itself
+    string EndpointThirdParty = "",             // e.g. "57 MB": SDK files to find application CVEs on the endpoint
+    string EndpointOsOffline = "",              // e.g. "66 MB": what Windows offline OS detection adds
     string EndpointFilesForCentralMode = "",    // e.g. "21 MB": SDK files the endpoint needs when a server matches
     string ServerCatalogue = "",                // e.g. "351 MB": catalogue files on the server
     string Inventory = "a few KB",              // what the endpoint sends in centralized detection
@@ -17,12 +18,12 @@ public sealed record WorkflowFacts(
     string CentralDatabase = "");
 
 /// <summary>
-/// The picture on the two detection pages. It has two lanes, one per detection mode, and each
-/// lane has the same three places: the endpoint, your server and your database. What differs is
-/// where the OPSWAT data sits and where the CVEs are matched, and the picture marks both.
+/// The picture on the two detection pages: the endpoint, your server and your database, with
+/// what each holds and does. <see cref="Mode"/> picks which workflow is drawn, "Endpoint" or
+/// "Centralized". The two differ in where the OPSWAT data sits and where the CVEs are matched,
+/// and the picture marks both.
 ///
-/// The lane of the page it is on is drawn bright; the other is dimmed for comparison. While a
-/// run is in progress, <see cref="Stage"/> says where the work is, and that part is animated:
+/// While a run is in progress, <see cref="Stage"/> says where the work is, and that part is animated:
 ///   1 the endpoint is working      2 the endpoint is sending to the server
 ///   3 the server is working        4 the server is writing to the database
 ///   5 finished                     0 nothing running
@@ -38,7 +39,7 @@ public sealed class WorkflowDiagram : Control
 
     static WorkflowDiagram() => AffectsRender<WorkflowDiagram>(ModeProperty, StageProperty, FactsProperty);
 
-    /// <summary>"Endpoint" or "Centralized": the lane to draw bright and animate.</summary>
+    /// <summary>"Endpoint" or "Centralized": the workflow to draw.</summary>
     public string Mode { get => GetValue(ModeProperty); set => SetValue(ModeProperty, value); }
     public int Stage { get => GetValue(StageProperty); set => SetValue(StageProperty, value); }
     public WorkflowFacts? Facts { get => GetValue(FactsProperty); set => SetValue(FactsProperty, value); }
@@ -66,29 +67,21 @@ public sealed class WorkflowDiagram : Control
 
     public override void Render(DrawingContext context)
     {
-        if (Bounds.Width < 400 || Bounds.Height < 120) return;
-        WorkflowFacts facts = Facts ?? new WorkflowFacts();
-
-        const double gap = 10;
-        double laneHeight = (Bounds.Height - gap) / 2;
-        DrawLane(context, new Rect(0, 0, Bounds.Width, laneHeight), endpointLane: true, facts);
-        DrawLane(context, new Rect(0, laneHeight + gap, Bounds.Width, laneHeight), endpointLane: false, facts);
+        if (Bounds.Width < 400 || Bounds.Height < 90) return;
+        DrawLane(context, new Rect(0, 8, Bounds.Width, Bounds.Height - 8), Mode == "Endpoint", Facts ?? new WorkflowFacts());
     }
 
     private void DrawLane(DrawingContext context, Rect lane, bool endpointLane, WorkflowFacts facts)
     {
-        bool mine = endpointLane == (Mode == "Endpoint");
-        int stage = mine ? Stage : 0;
+        int stage = Stage;
         IBrush colour = endpointLane ? Palette.Good : Palette.Accent;
 
-        using var dimmed = context.PushOpacity(mine ? 1 : 0.42);
-
-        // The lane's name and a one-line summary, on the left.
+        // The mode's name and a one-line summary, on the left.
         const double label = 168;
         Text(context, endpointLane ? "ENDPOINT DETECTION" : "CENTRALIZED DETECTION", lane.X, lane.Y + 4, label - 12, 11, colour, bold: true);
         Text(context, endpointLane
-                ? "The endpoint has the vulnerability database and works out its own CVEs."
-                : "The endpoint sends a list of its applications. Your server works out the CVEs.",
+                ? "The endpoint has the vulnerability databases and works out its own CVEs."
+                : "Your server works out the CVEs from an inventory of each endpoint.",
             lane.X, lane.Y + 22, label - 12, 12, Palette.Muted);
 
         // Three boxes with an arrow between each pair.
@@ -98,11 +91,11 @@ public sealed class WorkflowDiagram : Control
         var server = new Rect(endpoint.Right + arrow, lane.Y, boxWidth, lane.Height);
         var database = new Rect(server.Right + arrow, lane.Y, boxWidth, lane.Height);
 
-        Box(context, endpoint, "laptop", "Endpoint", stage == 1, stage == 5, colour,
+        Box(context, endpoint, "laptop", endpointLane ? "Endpoint" : "Endpoint (scan optional)", stage == 1, stage == 5, colour,
             matchesHere: endpointLane,
             lines: endpointLane
-                ? ["OESIS SDK with its vulnerability databases", $"{facts.EndpointFilesForEndpointMode} of SDK files on the device", "Detects applications and matches their CVEs"]
-                : ["OESIS SDK only, no vulnerability database", $"{facts.EndpointFilesForCentralMode} of SDK files on the device", "Detects applications and their versions"],
+                ? [$"Third-party applications: {facts.EndpointThirdParty} of SDK files", $"Windows offline OS detection: adds {facts.EndpointOsOffline}", "Detects and matches the CVEs here"]
+                : [$"OESIS SDK only, {facts.EndpointFilesForCentralMode}, no databases", "Or no scan: an inventory you already have", "Reports applications and versions"],
             feed: endpointLane ? "OPSWAT data files, every 4 hours" : "");
 
         Arrow(context, endpoint.Right, server.X, lane.Y + lane.Height / 2, stage == 2, colour,

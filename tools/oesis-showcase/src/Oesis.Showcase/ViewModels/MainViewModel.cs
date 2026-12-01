@@ -60,14 +60,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Problem = "";
         try
         {
-            SdkLocation sdk = SdkLocation.Find();
-            _ = Task.Run(() => LoadCatalog(sdk)); // the catalogue is files, not SDK calls, so it loads alongside
-            Methods.LoadFrom(sdk);                 // every method in the SDK documentation, for the console
+            // Reading files is kept off the UI thread, so the window answers from the first moment.
+            SdkLocation sdk = await Task.Run(SdkLocation.Find);
+            _ = Task.Run(() => LoadCatalog(sdk));       // the catalogue is files, not SDK calls, so it loads alongside
+            await Task.Run(() => Methods.LoadFrom(sdk)); // every method in the SDK documentation, for the console
             ShowConsoleCategories();
             ShowBuild(sdk);
             ShowCatalogFolders(sdk);
 
-            if (OesisClient.FromCache(sdk) is { } saved)
+            // The saved scan can be tens of megabytes of JSON.
+            if (await Task.Run(() => OesisClient.FromCache(sdk)) is { } saved)
             {
                 DateTime when = File.GetLastWriteTime(OesisClient.CacheFile);
                 saved.CallCompleted += ShowCall;
@@ -332,7 +334,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 row.VulnerabilityJson = found.Json;
                 row.InstallerJson = installerJson;
                 row.Installer = installer;
-                foreach (CveRow cve in row.Cves) AllCves.Add(cve);
+                AllCves.AddRange(row.Cves); // all at once: see BulkCollection
                 RefreshCounts();
             });
         }
@@ -449,14 +451,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IReadOnlyList<SdkFile> files = SdkFiles.Read(sdk);
             DeploymentFiles.Clear();
-            foreach (SdkFile file in files) DeploymentFiles.Add(new DeploymentFileRow(file));
+            foreach (SdkFile file in files) DeploymentFiles.Add(new DeploymentFileRow(file, BuildUseLocalTime));
 
+            // Each module's total includes the core files it cannot run without.
             ModuleSizes.Clear();
             ModuleSizes.Add(ModuleSize.Of("CORE (ALWAYS)", files.Where(f => f.Core)));
             ModuleSizes.Add(ModuleSize.Of("POSTURE", files.Where(f => f.Posture)));
+            ModuleSizes.Add(ModuleSize.Of("VULNERABILITY", files.Where(f => f.Vulnerability)));
             ModuleSizes.Add(ModuleSize.Of("PATCH", files.Where(f => f.Patch)));
             ModuleSizes.Add(ModuleSize.Of("APPREMOVER", files.Where(f => f.AppRemover)));
-            ModuleSizes.Add(ModuleSize.Of("EVERYTHING", files));
+            ModuleSizes.Add(ModuleSize.Of("OS DATA (OPTIONAL)", files.Where(f => f.OsData), "on top of Vulnerability or Patch"));
             ShowRunSdkTotals();
         }
         catch (IOException problem)
@@ -549,12 +553,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 .Select(cve => new CveRow(cve, string.Join(", ", cve.Products)))
                 .ToArray());
 
+            _ = Task.Run(ReleaseMemory);
             _allCatalogCves = rows;
             CveCatalogMessage = rows.Length == 0
                 ? "cves.json was not found. Run the SDK downloader to get OPSWAT-SDK/extract/analog/server."
                 : "";
             Changed(nameof(CveCatalogTotal)); Changed(nameof(CveCatalogCritical)); Changed(nameof(CveCatalogExploited));
             RefreshCveCatalog();
+            await _cveCatalogRefresh;
         }
         catch (Exception problem) when (problem is OesisException or IOException or JsonException or OutOfMemoryException)
         {
@@ -567,17 +573,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void RefreshCveCatalog()
+    private int _cveCatalogRequest;
+
+    /// <summary>
+    /// Filters the 120,000 CVEs of the catalogue. Searching their descriptions takes a noticeable
+    /// time, so it is done off the UI thread, a moment after the last key press.
+    /// </summary>
+    private void RefreshCveCatalog() => _cveCatalogRefresh = FilterCveCatalogAsync();
+
+    private Task _cveCatalogRefresh = Task.CompletedTask, _logRefresh = Task.CompletedTask;
+
+    /// <summary>Completes when the searches that run in the background have shown their results.</summary>
+    public Task SearchesSettled => Task.WhenAll(_cveCatalogRefresh, _logRefresh);
+
+    private async Task FilterCveCatalogAsync()
     {
-        string search = CveCatalogSearch.Trim();
-        CveCatalog = _allCatalogCves
-            .Where(row => CveCatalogSeverity == "All severities" || row.Severity == CveCatalogSeverity)
-            .Where(row => !CveCatalogExploitedOnly || row.Cve.KnownExploited)
+        int request = ++_cveCatalogRequest;
+        string search = CveCatalogSearch.Trim(), severity = CveCatalogSeverity;
+        bool exploitedOnly = CveCatalogExploitedOnly;
+        IReadOnlyList<CveRow> all = _allCatalogCves;
+
+        await Task.Delay(200);
+        if (request != _cveCatalogRequest) return; // something newer was asked for
+
+        CveRow[] shown = await Task.Run(() => all
+            .Where(row => severity == "All severities" || row.Severity == severity)
+            .Where(row => !exploitedOnly || row.Cve.KnownExploited)
             .Where(row => search == "" ||
                           row.Id.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                           row.ProductName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                           row.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
+            .ToArray());
+        if (request != _cveCatalogRequest) return;
+        CveCatalog = shown;
         Changed(nameof(CveCatalogShown));
     }
 
@@ -695,35 +723,56 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _logSearch = "";
     public string LogSearch { get => _logSearch; set { Set(ref _logSearch, value ?? ""); RefreshLog(); } }
 
-    private void RefreshLog()
+    private int _logRequest;
+
+    /// <summary>
+    /// Shows the log for the chosen source and search. The log is up to 10 MB, so it is read
+    /// and searched off the UI thread, a moment after the last key press: typing in the search
+    /// box must never make the window wait.
+    /// </summary>
+    private void RefreshLog() => _logRefresh = ShowLogAsync();
+
+    private async Task ShowLogAsync()
     {
-        if (LogSource != "App log")
+        int request = ++_logRequest;
+        string source = LogSource, search = LogSearch.Trim();
+
+        await Task.Delay(200);
+        if (request != _logRequest) return; // something newer was asked for
+
+        var (text, size) = await Task.Run(() => ReadLog(source, search));
+        if (request != _logRequest) return;
+        LogText = text;
+        LogSize = size;
+    }
+
+    private static (string Text, string Size) ReadLog(string source, string search)
+    {
+        if (source != "App log")
         {
             // The SDK encrypts its own log, so list the files instead of showing their contents.
-            LogText = OesisLog.DescribeSdkDebugLog();
-            LogSize = LogSearch.Trim() == "" ? "Kept to about 10 MB after each scan." : "Search works on the app log only.";
-            return;
+            return (OesisLog.DescribeSdkDebugLog(),
+                    search == "" ? "Kept to about 10 MB after each scan." : "Search works on the app log only.");
         }
 
         string everything = OesisLog.ReadAll();
         double megabytes = everything.Length / 1024.0 / 1024.0;
         const int shown = 150_000; // characters; the newest part
 
-        if (LogSearch.Trim() == "")
+        if (search == "")
         {
-            LogText = everything.Length <= shown ? everything : everything[^shown..];
-            LogSize = $"{megabytes:F1} MB of about 10 MB. The newest entries are at the bottom.";
-            return;
+            return (everything.Length <= shown ? everything : everything[^shown..],
+                    $"{megabytes:F1} MB of about 10 MB. The newest entries are at the bottom.");
         }
 
         // Search: keep the lines that contain the text, whatever its case.
         string[] matches = everything
             .Split('\n')
-            .Where(line => line.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(line => line.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         string found = string.Join('\n', matches);
-        LogText = found.Length <= shown ? found : found[^shown..];
-        LogSize = $"{matches.Length:N0} lines contain \"{LogSearch.Trim()}\"" + (found.Length > shown ? " (showing the newest)" : "") + ".";
+        return (found.Length <= shown ? found : found[^shown..],
+                $"{matches.Length:N0} lines contain \"{search}\"" + (found.Length > shown ? " (showing the newest)" : "") + ".");
     }
 
     private static void OpenLogFolder()
@@ -898,7 +947,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ProductRow> Products { get; } = [];
     public ObservableCollection<ProductRow> VisibleProducts { get; } = [];
-    public ObservableCollection<CveRow> AllCves { get; } = [];
+    public BulkCollection<CveRow> AllCves { get; } = [];
 
     private CveRow? _selectedCve;
     public CveRow? SelectedCve
@@ -1477,6 +1526,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     RollbackTargets = [.. rollbackTargets.Where(t => t.Signatures.Contains(p.Signature)).DistinctBy(t => t.Version)],
                 })
                 .ToArray() ?? [];
+            ReleaseMemory();
             OnUi(() =>
             {
                 if (catalog is null)
@@ -1899,6 +1949,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // ---- Helpers --------------------------------------------------------------------
+
+    /// <summary>
+    /// Gives back the memory used to read the large catalogue files. They are hundreds of megabytes,
+    /// read once, and .NET does not return such large blocks promptly by itself; on a machine with
+    /// little free memory that makes everything slow. Call it off the UI thread.
+    /// </summary>
+    private static void ReleaseMemory()
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect();
+    }
 
     private void Report(string status, double progress = 0) => OnUi(() => { Status = status; Progress = progress; });
 

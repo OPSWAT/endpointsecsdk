@@ -19,20 +19,10 @@
       </StackPanel>
     </DockPanel>
 
-    <!-- The picture: both modes, this one bright. The part that is working is animated during a run. -->
+    <!-- The picture of this mode. The part that is working is animated during a run. -->
     <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
       <StackPanel Spacing="8">
-        <app:WorkflowDiagram Height="236" Mode="Endpoint" Stage="{Binding EndpointStage}" Facts="{Binding WorkflowFacts}" />
-        <Expander Header="The difference in words" HorizontalAlignment="Stretch">
-          <Expander.Resources>
-            <!-- Sit on the card instead of the theme's black bar -->
-            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
-          </Expander.Resources>
-          <views:DetectionCompare />
-        </Expander>
+        <app:WorkflowDiagram Height="132" Mode="Endpoint" Stage="{Binding EndpointStage}" Facts="{Binding WorkflowFacts}" />
       </StackPanel>
     </Border>
 
@@ -53,6 +43,7 @@
               <TextBlock DockPanel.Dock="Bottom" Text="{Binding EndpointFilesTotal}" TextWrapping="Wrap" Margin="10,8,10,4" />
               <DataGrid ItemsSource="{Binding EndpointModeFiles}">
                 <DataGrid.Columns>
+                  <DataGridTextColumn Header="USED FOR" Binding="{Binding Where}" x:DataType="vm:NeededFile" Width="175" />
                   <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:NeededFile" Width="190" />
                   <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:NeededFile" Width="85" SortMemberPath="Bytes" />
                   <DataGridTextColumn Header="UPDATED" Binding="{Binding Kind}" x:DataType="vm:NeededFile" Width="170" />
@@ -66,15 +57,13 @@
             <DockPanel>
               <DockPanel DockPanel.Dock="Bottom" Margin="10,8,10,4">
                 <Button DockPanel.Dock="Right" Content="Open the server folder" Command="{Binding OpenPartnerServerFolderCommand}" CornerRadius="8" Margin="12,0,0,0" />
-                <TextBlock Text="{Binding DetectionDifference}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding EndpointSummary}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
               </DockPanel>
               <DataGrid ItemsSource="{Binding DetectionRows}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" x:DataType="vm:DetectionRow" Width="*" MinWidth="150" />
                   <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="vm:DetectionRow" Width="130" />
-                  <DataGridTextColumn Header="ENDPOINT" Binding="{Binding EndpointCves}" x:DataType="vm:DetectionRow" Width="105" />
-                  <DataGridTextColumn Header="SERVER" Binding="{Binding CentralCves}" x:DataType="vm:DetectionRow" Width="90" />
-                  <DataGridTextColumn Header="COMPARED" Binding="{Binding Compared}" x:DataType="vm:DetectionRow" Width="115" />
+                  <DataGridTextColumn Header="CVES FOUND" Binding="{Binding EndpointCves}" x:DataType="vm:DetectionRow" Width="130" />
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>
@@ -82,13 +71,13 @@
           <!-- The operating system's missing updates, and how the server reached its answer -->
           <TabItem Header="OS updates" FontSize="14">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Bottom" Text="{Binding OsWorking}" Classes="muted" TextWrapping="Wrap" Margin="10,8,10,4" />
+              <TextBlock DockPanel.Dock="Bottom" Classes="muted" TextWrapping="Wrap" Margin="10,8,10,4"
+                         Text="The SDK works these out itself from wuov2.dat and wiv-lite.dat. Run endpoint detection to fill this in." />
               <DataGrid ItemsSource="{Binding OsPatchRows}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="UPDATE" Binding="{Binding Kb}" x:DataType="vm:OsPatchRow" Width="120" />
                   <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:OsPatchRow" Width="*" />
-                  <DataGridTextColumn Header="SERVER CVES" Binding="{Binding CentralCves}" x:DataType="vm:OsPatchRow" Width="130" />
-                  <DataGridTextColumn Header="ENDPOINT CVES" Binding="{Binding EndpointCves}" x:DataType="vm:OsPatchRow" Width="145" />
+                  <DataGridTextColumn Header="CVES IT REMOVES" Binding="{Binding EndpointCves}" x:DataType="vm:OsPatchRow" Width="160" />
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>

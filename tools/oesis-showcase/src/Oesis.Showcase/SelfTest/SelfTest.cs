@@ -197,6 +197,7 @@ internal static class SelfTest
                     Observe("vulnerabilityCatalog.message", vm.CveCatalogMessage);
                     Observe("vulnerabilityCatalog.total", vm.CveCatalogTotal);
                     vm.CveCatalogSearch = "CVE-2017-5638"; // Apache Struts, in every catalogue build
+                    await vm.SearchesSettled;
                     await Task.Delay(300);
                     Observe("vulnerabilityCatalog.searchFinds", vm.CveCatalogShown);
                     vm.SelectedCatalogCve = vm.CveCatalog.FirstOrDefault();
@@ -214,6 +215,7 @@ internal static class SelfTest
                     break;
 
                 case "Logs":
+                    await vm.SearchesSettled;
                     await Task.Delay(300);
                     Observe("logs.hasText", vm.LogText.Length > 0);
                     break;

@@ -32,8 +32,6 @@ public partial class EndpointDetectionPage : UserControl { public EndpointDetect
 
 public partial class CentralizedDetectionPage : UserControl { public CentralizedDetectionPage() => InitializeComponent(); }
 
-public partial class DetectionCompare : UserControl { public DetectionCompare() => InitializeComponent(); }
-
 /// <summary>The list of steps on the detection pages. Steps is the list to show.</summary>
 public partial class StepList : UserControl
 {

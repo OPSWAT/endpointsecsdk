@@ -39,10 +39,13 @@ public partial class App : Application
             // sees with the expected results for this platform and exits. See SelfTest/SelfTest.cs.
             SelfTest.RunIfRequested(desktop, viewModel);
 
+            // "--stress folder" uses the app hard and reports where the window stopped responding.
+            StressTest.RunIfRequested(desktop, viewModel);
+
             // Show the last scan at once, then update the SDK and scan again in the background.
             // "--no-update" skips the SDK update check.
             string[] args = desktop.Args ?? [];
-            bool updateSdk = !args.Contains("--no-update") && !args.Contains("--screenshots") && !SelfTest.Requested(args);
+            bool updateSdk = !args.Contains("--no-update") && !args.Contains("--screenshots") && !SelfTest.Requested(args) && !StressTest.Requested(args);
             _ = viewModel.StartAsync(updateSdk);
         }
         base.OnFrameworkInitializationCompleted();

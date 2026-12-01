@@ -12,12 +12,12 @@
           <Grid ColumnDefinitions="26,*,Auto" Margin="0,0,12,12">
             <TextBlock Grid.Column="0" Text="{Binding Mark}" Foreground="{Binding StateBrush}" FontSize="16" FontWeight="Bold" />
             <StackPanel Grid.Column="1" Spacing="2">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock FontWeight="SemiBold">
+              <WrapPanel>
+                <TextBlock FontWeight="SemiBold" Margin="0,0,8,0" TextWrapping="Wrap">
                   <Run Text="{Binding Number}" /><Run Text=".  " /><Run Text="{Binding Title}" />
                 </TextBlock>
                 <TextBlock Text="{Binding Where}" Foreground="{Binding WhereBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-              </StackPanel>
+              </WrapPanel>
               <!-- The SDK method on the endpoint, or the script a server would run -->
               <TextBlock Text="{Binding Script}" Classes="code" Foreground="{x:Static app:Palette.Muted}" TextWrapping="Wrap" IsVisible="{Binding HasScript}" />
               <TextBlock Text="{Binding Explains}" Classes="muted" TextWrapping="Wrap" />

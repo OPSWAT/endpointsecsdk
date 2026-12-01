@@ -156,7 +156,7 @@ public sealed partial class MainViewModel
     private string _endpointSummary = "Not run yet. The counts in the table are from the last scan.";
     public string EndpointSummary { get => _endpointSummary; private set => Set(ref _endpointSummary, value); }
 
-    private string _centralSummary = "Not run yet. Run it to see the endpoint, your server and the database work through their steps.";
+    private string _centralSummary = "Not run yet. Run it to see the inventory collected, then your server and the database work through their steps.";
     public string CentralSummary { get => _centralSummary; private set => Set(ref _centralSummary, value); }
 
     private string _endpointFilesTotal = "", _centralFilesTotal = "";
@@ -199,9 +199,13 @@ public sealed partial class MainViewModel
             static string Kind(SdkFile file) => file.IsData ? "Data, every 4 hours" : "Engine, every 2 weeks";
             static string Megabytes(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824.0:F1} GB" : $"{bytes / 1048576.0:F0} MB";
 
+            // Endpoint detection has two parts with very different sizes: third-party applications,
+            // and the Windows operating system detected offline from wuov2.dat and wiv-lite.dat.
             EndpointModeFiles.Clear();
-            foreach (SdkFile file in files.Where(f => f.ForEndpointDetection))
-                EndpointModeFiles.Add(new NeededFile("Endpoint", file.Name, file.Bytes, Kind(file), file.Purpose));
+            foreach (SdkFile file in files.Where(f => f.ForEndpointDetection).OrderBy(f => f.OsData))
+                EndpointModeFiles.Add(new NeededFile(
+                    file.OsData ? "Windows OS, offline" : file.Vulnerability && !file.Core && file.IsData ? "Third-party applications" : "Both",
+                    file.Name, file.Bytes, Kind(file), file.Purpose));
 
             CentralModeFiles.Clear();
             foreach (SdkFile file in files.Where(f => f.ForCentralizedDetection))
@@ -215,14 +219,21 @@ public sealed partial class MainViewModel
             long centralData = files.Where(f => f.ForCentralizedDetection && f.IsData).Sum(f => f.Bytes);
             long server = catalogue.Sum(f => f.Bytes);
 
-            EndpointFilesTotal = $"{Megabytes(endpointMode)} on the endpoint: {Megabytes(endpointMode - endpointData)} of engine files (new about every 2 weeks) " +
-                                 $"and {Megabytes(endpointData)} of data files (published about every 4 hours). Nothing on the server.";
-            CentralFilesTotal = $"{Megabytes(centralMode)} on the endpoint ({Megabytes(centralData)} of it data) and {Megabytes(server)} of catalogue files on the server. " +
-                                $"The endpoint carries {Megabytes(endpointMode - centralMode)} less than in endpoint detection.";
+            long osOffline = files.Where(f => f.ForEndpointDetection && f.OsData).Sum(f => f.Bytes);
+            long thirdParty = endpointMode - osOffline;
+            long thirdPartyData = endpointData - osOffline;
+
+            EndpointFilesTotal = $"Third-party application detection: {Megabytes(thirdParty)} on the endpoint ({Megabytes(thirdParty - thirdPartyData)} engine, " +
+                                 $"{Megabytes(thirdPartyData)} data). Windows offline OS detection adds {Megabytes(osOffline)} of data " +
+                                 $"({string.Join(", ", files.Where(f => f.ForEndpointDetection && f.OsData).Select(f => f.Name))}). " +
+                                 $"Both together: {Megabytes(endpointMode)}. Nothing on the server.";
+            CentralFilesTotal = $"{Megabytes(centralMode)} on the endpoint when the SDK collects the inventory ({Megabytes(centralData)} of it data), " +
+                                $"or nothing when you supply an inventory you already have. {Megabytes(server)} of catalogue files on the server.";
 
             WorkflowFacts = WorkflowFacts with
             {
-                EndpointFilesForEndpointMode = Megabytes(endpointMode),
+                EndpointThirdParty = Megabytes(thirdParty),
+                EndpointOsOffline = Megabytes(osOffline),
                 EndpointFilesForCentralMode = Megabytes(centralMode),
                 ServerCatalogue = Megabytes(server),
             };
@@ -384,11 +395,13 @@ public sealed partial class MainViewModel
         // The server steps name the script and function that do the same work in
         // tools/python-vapm-scanner/centralized-assessment, which this C# code was written from.
         CentralSteps.Clear();
-        CentralSteps.Add(new StepRow(1, 1, "Endpoint", "Detect the installed applications",
-            "The endpoint does not load a vulnerability database.", "DetectProducts (0)"));
-        CentralSteps.Add(new StepRow(2, 1, "Endpoint", "Read each version",
+        CentralSteps.Add(new StepRow(1, 1, "Endpoint", "Detect the installed applications (optional)",
+            "Steps 1 to 3 collect the inventory with the SDK, without a vulnerability database. They are optional: if you already have an " +
+            "inventory of applications and versions, the server can start from that. It needs the catalogue's product ids, which products.json lists by name.",
+            "DetectProducts (0)"));
+        CentralSteps.Add(new StepRow(2, 1, "Endpoint", "Read each version (optional)",
             "Once per application.", "GetVersion (100)"));
-        CentralSteps.Add(new StepRow(3, 1, "Endpoint", "Read the OS and its updates",
+        CentralSteps.Add(new StepRow(3, 1, "Endpoint", "Read the OS and its updates (optional)",
             "Live SDK calls: the OS, and the missing and installed updates the Windows Update Agent reports. No database is loaded. About 40 seconds.",
             "GetOSInfo (1),  GetMissingPatches (1013),  GetInstalledPatches (1023)"));
         CentralSteps.Add(new StepRow(4, 1, "Endpoint", "Build the inventory",
@@ -578,6 +591,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            _ = Task.Run(ReleaseMemory);
             IsDetecting = false;
         }
     }

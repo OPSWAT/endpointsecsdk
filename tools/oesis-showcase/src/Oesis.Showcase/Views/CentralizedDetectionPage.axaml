@@ -15,24 +15,14 @@
         <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
         <TextBlock Text="Centralized Detection" Classes="title" />
         <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
-                   Text="The endpoint reports only which applications it has and their versions. It also reports its operating system and updates. Your server runs scripts that match both against the OESIS catalogue, then stores the CVEs and missing patches in your database. Run it to watch each step; the server here is emulated inside this app. The code is Oesis.Core/CentralizedDetection.cs." />
+                   Text="Your server needs only an inventory of each endpoint: its applications and versions, and its operating system and updates. Here the SDK collects it with a light scan, but that scan is optional: the inventory can be data you already have. Your server runs scripts that match both against the OESIS catalogue, then stores the CVEs and missing patches in your database. Run it to watch each step; the server here is emulated inside this app. The code is Oesis.Core/CentralizedDetection.cs." />
       </StackPanel>
     </DockPanel>
 
-    <!-- The picture: both modes, this one bright. The part that is working is animated during a run. -->
+    <!-- The picture of this mode. The part that is working is animated during a run. -->
     <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
       <StackPanel Spacing="8">
-        <app:WorkflowDiagram Height="236" Mode="Centralized" Stage="{Binding CentralStage}" Facts="{Binding WorkflowFacts}" />
-        <Expander Header="The difference in words" HorizontalAlignment="Stretch">
-          <Expander.Resources>
-            <!-- Sit on the card instead of the theme's black bar -->
-            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#19273B" />
-            <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
-          </Expander.Resources>
-          <views:DetectionCompare />
-        </Expander>
+        <app:WorkflowDiagram Height="132" Mode="Centralized" Stage="{Binding CentralStage}" Facts="{Binding WorkflowFacts}" />
       </StackPanel>
     </Border>
 
@@ -61,9 +51,7 @@
                   <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="vm:DetectionRow" Width="100" />
                   <DataGridTextColumn Header="LATEST" Binding="{Binding Latest}" x:DataType="vm:DetectionRow" Width="100" />
                   <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DetectionRow" Width="80" />
-                  <DataGridTextColumn Header="SERVER" Binding="{Binding CentralCves}" x:DataType="vm:DetectionRow" Width="95" />
-                  <DataGridTextColumn Header="ENDPOINT" Binding="{Binding EndpointCves}" x:DataType="vm:DetectionRow" Width="110" />
-                  <DataGridTextColumn Header="COMPARED" Binding="{Binding Compared}" x:DataType="vm:DetectionRow" Width="115" />
+                  <DataGridTextColumn Header="CVES FOUND" Binding="{Binding CentralCves}" x:DataType="vm:DetectionRow" Width="130" />
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>
@@ -76,8 +64,7 @@
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="UPDATE" Binding="{Binding Kb}" x:DataType="vm:OsPatchRow" Width="120" />
                   <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:OsPatchRow" Width="*" />
-                  <DataGridTextColumn Header="SERVER CVES" Binding="{Binding CentralCves}" x:DataType="vm:OsPatchRow" Width="130" />
-                  <DataGridTextColumn Header="ENDPOINT CVES" Binding="{Binding EndpointCves}" x:DataType="vm:OsPatchRow" Width="145" />
+                  <DataGridTextColumn Header="CVES IT REMOVES" Binding="{Binding CentralCves}" x:DataType="vm:OsPatchRow" Width="160" />
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>

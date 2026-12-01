@@ -218,6 +218,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            _ = Task.Run(ReleaseMemory);
             _fleetBusy = false;
             Changed(nameof(FleetIdle));
         }
@@ -305,13 +306,17 @@ public sealed partial class MainViewModel
 
     // ---- The deployment sizing sheet (Build page) ---------------------------------------
 
-    private bool _sizePosture = true, _sizePatch = true, _sizeAppRemover;
+    private bool _sizePosture = true, _sizeVulnerability = true, _sizePatch = true, _sizeAppRemover, _sizeOsData;
+    public bool SizeVulnerability { get => _sizeVulnerability; set { Set(ref _sizeVulnerability, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
+    /// <summary>The Windows operating-system patch and vulnerability data: large, and off unless asked for.</summary>
+    public bool SizeOsData { get => _sizeOsData; set { Set(ref _sizeOsData, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
     public bool SizePosture { get => _sizePosture; set { Set(ref _sizePosture, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
     public bool SizePatch { get => _sizePatch; set { Set(ref _sizePatch, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
     public bool SizeAppRemover { get => _sizeAppRemover; set { Set(ref _sizeAppRemover, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
 
     private IEnumerable<SdkFile> SizedFiles() => DeploymentFiles.Select(row => row.File)
-        .Where(f => f.Core || (SizePosture && f.Posture) || (SizePatch && f.Patch) || (SizeAppRemover && f.AppRemover));
+        .Where(f => f.Core || (SizePosture && f.Posture) || (SizeVulnerability && f.Vulnerability) || (SizePatch && f.Patch) ||
+                    (SizeAppRemover && f.AppRemover) || (SizeOsData && f.OsData));
 
     private static string Megabytes(long bytes) => $"{bytes / 1048576.0:F1} MB";
 
@@ -332,7 +337,8 @@ public sealed partial class MainViewModel
         get
         {
             SdkFile[] files = [.. SizedFiles()];
-            string modules = string.Join(", ", new[] { "Core", SizePosture ? "Posture" : "", SizePatch ? "Patch" : "", SizeAppRemover ? "AppRemover" : "" }.Where(m => m != ""));
+            string modules = string.Join(", ", new[] { "Core", SizePosture ? "Posture" : "", SizeVulnerability ? "Vulnerability" : "", SizePatch ? "Patch" : "",
+                                                       SizeAppRemover ? "AppRemover" : "", SizeOsData ? "Windows OS data" : "" }.Where(m => m != ""));
             var text = new StringBuilder();
             text.AppendLine($"OESIS SDK deployment sizing: {modules}");
             text.AppendLine($"Platform: {System.Runtime.InteropServices.RuntimeInformation.OSDescription.Trim()}, from the SDK files on this machine");
@@ -340,13 +346,20 @@ public sealed partial class MainViewModel
             text.AppendLine($"Total on disk: {Megabytes(files.Sum(f => f.Bytes))} in {files.Length} files");
             text.AppendLine();
             text.AppendLine($"Engine files ({Megabytes(files.Where(f => !f.IsData).Sum(f => f.Bytes))}). OPSWAT releases these about every 2 weeks.");
-            foreach (SdkFile file in files.Where(f => !f.IsData)) text.AppendLine($"  {file.Name,-28} {Megabytes(file.Bytes),10}   {file.Purpose}");
+            foreach (SdkFile file in files.Where(f => !f.IsData)) text.AppendLine($"  {file.Name,-28} {Megabytes(file.Bytes),10}   {file.Version,-30} {Stamp(file.Released),-18} {file.Purpose}");
             text.AppendLine();
             text.AppendLine($"Data files ({Megabytes(files.Where(f => f.IsData).Sum(f => f.Bytes))}). OPSWAT publishes these about every 4 hours; fetch them at least daily.");
-            foreach (SdkFile file in files.Where(f => f.IsData)) text.AppendLine($"  {file.Name,-28} {Megabytes(file.Bytes),10}   {file.Purpose}");
+            foreach (SdkFile file in files.Where(f => f.IsData)) text.AppendLine($"  {file.Name,-28} {Megabytes(file.Bytes),10}   released {Stamp(file.Released),-18} {file.Purpose}");
             return text.ToString();
         }
     }
+
+    private string Stamp(DateTimeOffset? time) => time is not { } t ? "" :
+        BuildUseLocalTime ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " GMT";
+
+    private string _currentBuild = "";
+    /// <summary>The engine version in use and when it was released, and how fresh the data files are.</summary>
+    public string CurrentBuild { get => _currentBuild; private set => Set(ref _currentBuild, value); }
 
     private string _runSdkTotals = "";
     /// <summary>The size of the libraries, and of what is needed just to run the SDK.</summary>
@@ -366,6 +379,17 @@ public sealed partial class MainViewModel
                        $"Needed to run the SDK at all: {core.Length} files, {Megabytes(core.Sum(f => f.Bytes))}.";
         RunSdkParts = "To run the SDK: " + string.Join("  +  ", core.Select(f => $"{f.Name} {Megabytes(f.Bytes)}")) +
                       ". Each module then adds its own library and data files, listed below.";
+        // The build in use: the entry-point library speaks for the engine; the data files have release times.
+        SdkFile? engine = files.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f.Name).Equals("libwaapi", StringComparison.OrdinalIgnoreCase));
+        SdkFile[] data = [.. files.Where(f => f.IsData && f.Released is not null)];
+        string engineLine = engine is null ? "The engine library was not found."
+            : $"Engine build {(engine.Version == "" ? "not readable on this platform" : engine.Version)}" +
+              (engine.Released is null ? "" : $", released {Stamp(engine.Released)}") + ".";
+        string dataLine = data.Length == 0 ? ""
+            : $"   Data files released between {Stamp(data.Min(f => f.Released))} and {Stamp(data.Max(f => f.Released))}; " +
+              $"the newest is {data.MaxBy(f => f.Released)!.Name}.";
+        CurrentBuild = engineLine + dataLine;
+
         Changed(nameof(SizingSheet));
         Changed(nameof(SizingTotal));
     }

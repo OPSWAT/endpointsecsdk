@@ -70,6 +70,7 @@ internal static class Screenshot
                 {
                     await viewModel.LoadCveCatalogAsync();
                     viewModel.CveCatalogSearch = "CVE-2017-5638";
+                    await viewModel.SearchesSettled;
                     viewModel.SelectedCatalogCve = viewModel.CveCatalog.FirstOrDefault();
                 }
                 if (page == "Console")
@@ -130,6 +131,7 @@ internal static class Screenshot
             // The SDK debug log, searched.
             viewModel.SelectedPage = "Logs";
             viewModel.LogSearch = "GetFirewallState";
+            await viewModel.SearchesSettled;
             await Task.Delay(900);
             using (var logs = new RenderTargetBitmap(
                        new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))

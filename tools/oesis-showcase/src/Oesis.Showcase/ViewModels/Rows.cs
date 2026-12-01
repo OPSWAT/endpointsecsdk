@@ -33,9 +33,11 @@ public sealed class ProductRow(Product product) : ObservableObject
     public string VulnerabilityJson
     {
         get => _vulnerabilityJson;
-        set => Set(ref _vulnerabilityJson, value.Length <= 200_000
+        // A text box with hundreds of thousands of characters makes the window stop responding
+        // while it lays them out, so a long reply is cut. The whole reply is in the app log.
+        set => Set(ref _vulnerabilityJson, value.Length <= 40_000
             ? value
-            : value[..200_000] + $"\n\n… {value.Length - 200_000:N0} more characters not shown");
+            : value[..40_000] + $"\n\n… {value.Length - 40_000:N0} more characters not shown. The whole reply is in the app log (Logs page).");
     }
 
     public string Version
@@ -418,29 +420,37 @@ public sealed record CatalogRow(SupportedProduct Entry)
 }
 
 /// <summary>One SDK file on the Build page: its size, kind, and the modules that need it.</summary>
-public sealed record DeploymentFileRow(SdkFile File)
+public sealed record DeploymentFileRow(SdkFile File, bool UseLocalTime = true)
 {
     public string Name => File.Name;
     public long Bytes => File.Bytes;
     public string Size => File.Bytes >= 1048576 ? $"{File.Bytes / 1048576.0:F1} MB" : $"{File.Bytes / 1024.0:F0} KB";
-    public string Kind => File.IsData ? "Data" : "Engine";
-    public string Cadence => File.IsData ? "Every 4 hours" : "Every 2 weeks";
+    public string Kind => File.IsData ? "Data, 4 hours" : "Engine, 2 weeks";
+    /// <summary>Engine files: the SDK version and the file's build. Data files have no version, only a release time.</summary>
+    public string Version => File.Version;
+    /// <summary>When OPSWAT released this copy of the file. Sorts by date.</summary>
+    public string Released => File.Released is not { } time ? "" :
+        UseLocalTime ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : time.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " GMT";
     public string Posture => File.Posture ? "Yes" : "";
+    public string Vulnerability => File.Vulnerability ? "Yes" : "";
     public string Patch => File.Patch ? "Yes" : "";
     public string AppRemover => File.AppRemover ? "Yes" : "";
-    public string Modified => File.Modified.ToString("yyyy-MM-dd HH:mm");
-    public string Purpose => File.Purpose;
+    public string OsData => File.OsData ? "Optional" : "";
+    public string Purpose => File.FoundIn == "" ? File.Purpose : $"{File.Purpose}. Found in {File.FoundIn}, not in the SDK folder";
 }
 
 /// <summary>How much one module needs on disk, core files included, split into engine and data.</summary>
-public sealed record ModuleSize(string Module, string Total, string Engine, string Data)
+public sealed record ModuleSize(string Module, string Total, string Engine, string Data, string Note, string Files)
 {
-    public static ModuleSize Of(string module, IEnumerable<SdkFile> files)
+    public static ModuleSize Of(string module, IEnumerable<SdkFile> files, string note = "")
     {
         SdkFile[] list = [.. files];
         static string Megabytes(long bytes) => $"{bytes / 1048576.0:F0} MB";
+        // The data files are what differs between modules, so each card names its own.
+        string data = string.Join(", ", list.Where(f => f.IsData && !f.Core).Select(f => f.Name));
         return new ModuleSize(module, Megabytes(list.Sum(f => f.Bytes)),
-            Megabytes(list.Where(f => !f.IsData).Sum(f => f.Bytes)), Megabytes(list.Where(f => f.IsData).Sum(f => f.Bytes)));
+            Megabytes(list.Where(f => !f.IsData).Sum(f => f.Bytes)), Megabytes(list.Where(f => f.IsData).Sum(f => f.Bytes)),
+            note, data);
     }
 }
 

@@ -6,7 +6,8 @@
              x:Class="Oesis.Showcase.Views.BuildPage"
              x:DataType="vm:MainViewModel">
 
-  <Grid RowDefinitions="Auto,Auto,2*,Auto,3*">
+  <ScrollViewer>
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,14,0">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,14">
       <TextBlock Text="DEVELOPER" Classes="eyebrow" />
@@ -31,7 +32,7 @@
     </Border>
 
     <Border Grid.Row="2" Classes="card" Padding="8">
-      <DataGrid ItemsSource="{Binding BuildComponents}">
+      <DataGrid ItemsSource="{Binding BuildComponents}" Height="250">
         <DataGrid.Columns>
           <DataGridTextColumn Header="COMPONENT" Binding="{Binding Name}" x:DataType="core:BuildComponent" Width="*" />
           <DataGridTextColumn Header="BUILD" Binding="{Binding Build}" x:DataType="core:BuildComponent" Width="190" />
@@ -45,10 +46,11 @@
     <StackPanel Grid.Row="3" Margin="0,14,0,10" Spacing="8">
       <TextBlock Text="FILES TO DEPLOY ON THIS PLATFORM" Classes="eyebrow" Margin="0" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily." />
+                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily. Vulnerability and Patch are separate; the Windows operating-system data is optional and not counted in either." />
       <!-- The two totals asked for most: all the libraries, and the least that runs the SDK -->
       <Border Classes="card" Padding="16,12">
         <StackPanel Spacing="4">
+          <TextBlock Text="{Binding CurrentBuild}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{x:Static app:Palette.Accent}" />
           <TextBlock Text="{Binding RunSdkTotals}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Text="{Binding RunSdkParts}" Classes="muted" TextWrapping="Wrap" />
           <!-- Size a deployment: tick the modules you use -->
@@ -58,11 +60,14 @@
             <StackPanel Orientation="Horizontal" Spacing="14">
               <TextBlock Text="Size a deployment:" Classes="muted" VerticalAlignment="Center" />
               <CheckBox Content="Posture" IsChecked="{Binding SizePosture}" />
+              <CheckBox Content="Vulnerability" IsChecked="{Binding SizeVulnerability}" />
               <CheckBox Content="Patch" IsChecked="{Binding SizePatch}" />
               <CheckBox Content="AppRemover" IsChecked="{Binding SizeAppRemover}" />
-              <TextBlock Text="{Binding SizingTotal}" Foreground="{x:Static app:Palette.Accent}" VerticalAlignment="Center" />
+              <CheckBox Content="Windows OS data" IsChecked="{Binding SizeOsData}"
+                        ToolTip.Tip="wuov2.dat and wiv-lite.dat: operating-system patches and vulnerabilities. About 65 MB, so it is left out unless you need it." />
             </StackPanel>
           </DockPanel>
+          <TextBlock Text="{Binding SizingTotal}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
       <ItemsControl ItemsSource="{Binding ModuleSizes}">
@@ -81,6 +86,8 @@
                 <TextBlock Foreground="{x:Static app:Palette.Warning}" TextWrapping="Wrap">
                   <Run Text="{Binding Data}" /><Run Text=" data, every 4 hours" />
                 </TextBlock>
+                <TextBlock Text="{Binding Files}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Note}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
           </DataTemplate>
@@ -89,19 +96,22 @@
     </StackPanel>
 
     <Border Grid.Row="4" Classes="card" Padding="8">
-      <DataGrid ItemsSource="{Binding DeploymentFiles}">
+      <DataGrid ItemsSource="{Binding DeploymentFiles}" Height="560">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:DeploymentFileRow" Width="210" />
-          <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:DeploymentFileRow" Width="85" SortMemberPath="Bytes" />
-          <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DeploymentFileRow" Width="85" />
-          <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Cadence}" x:DataType="vm:DeploymentFileRow" Width="125" />
-          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="105" />
-          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="90" />
-          <DataGridTextColumn Header="APPREMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="135" />
-          <DataGridTextColumn Header="ON DISK SINCE" Binding="{Binding Modified}" x:DataType="vm:DeploymentFileRow" Width="155" />
-          <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" />
+          <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:DeploymentFileRow" Width="185" />
+          <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:DeploymentFileRow" Width="80" SortMemberPath="Bytes" />
+          <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DeploymentFileRow" Width="125" />
+          <DataGridTextColumn Header="VERSION (BUILD)" Binding="{Binding Version}" x:DataType="vm:DeploymentFileRow" Width="205" />
+          <DataGridTextColumn Header="RELEASED" Binding="{Binding Released}" x:DataType="vm:DeploymentFileRow" Width="140" />
+          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="85" />
+          <DataGridTextColumn Header="VULN" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="65" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="70" />
+          <DataGridTextColumn Header="REMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="90" />
+          <DataGridTextColumn Header="OS DATA" Binding="{Binding OsData}" x:DataType="vm:DeploymentFileRow" Width="85" />
+          <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" MinWidth="160" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>
   </Grid>
+  </ScrollViewer>
 </UserControl>
