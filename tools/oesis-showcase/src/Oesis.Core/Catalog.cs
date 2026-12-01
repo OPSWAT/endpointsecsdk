@@ -38,8 +38,26 @@ public sealed record SupportedProduct(
     public bool InVapmCatalog => CveDetection || AutoPatching || ManualPatching || AppRemover;
 }
 
+/// <summary>
+/// How much the catalogue connects CVEs to applications and to patches.
+/// A mapping is one pair: this CVE affects this application, or this patch resolves this CVE.
+/// </summary>
+public sealed record CveMappings(
+    int ApplicationMappings,   // distinct (CVE, application) pairs in vuln_associations.json
+    int MappedCves,            // distinct CVEs with at least one application
+    int MappedApplications,    // distinct applications with at least one CVE
+    int AssociationRecords,    // records in the file: one per CVE, application, operating system and version range
+    int PatchMappings,         // (patch, CVE) pairs in patch_aggregation_v2.json
+    int PatchedCves,           // distinct CVEs some patch resolves
+    int PatchesWithCves,       // patch records that list the CVEs they resolve
+    int PatchRecords);
+
 /// <summary>Everything the SDK supports, read from the catalogue files.</summary>
-public sealed record Catalog(IReadOnlyList<SupportedProduct> Products, string Published);
+public sealed record Catalog(IReadOnlyList<SupportedProduct> Products, string Published)
+{
+    /// <summary>The CVE mappings in the catalogue, or null when its files are not on this machine.</summary>
+    public CveMappings? Mappings { get; init; }
+}
 
 /// <summary>
 /// The OESIS catalogue: every product the SDK can detect, assess, patch, remove or find
@@ -61,7 +79,9 @@ public static class CatalogReader
         if (sdk.SupportChartFile is not string chartFile) return null;
 
         string? analog = sdk.CatalogDirectory;
-        Dictionary<int, int> cves = analog is null ? [] : CountCves(Path.Combine(analog, "vuln_associations.json"));
+        var applicationMappings = (Pairs: 0, Cves: 0, Records: 0);
+        Dictionary<int, int> cves = analog is null ? [] : CountCves(Path.Combine(analog, "vuln_associations.json"), out applicationMappings);
+        var patchMappings = analog is null ? default : PatchCatalog.CountCveMappings(sdk);
         Dictionary<int, (string Version, string Note)> patchNotes = analog is null ? [] : ReadPatchNotes(analog);
         Dictionary<int, HashSet<string>>? adminMethods = ReadAdminMethods(sdk.SupportChartDetailFiles);
 
@@ -113,7 +133,12 @@ public static class CatalogReader
         }
 
         string published = file.RootElement.TryGetProperty("timestamp", out JsonElement time) ? time.ToString() : "";
-        return new Catalog([.. products.OrderBy(p => p.SignatureName, StringComparer.OrdinalIgnoreCase)], published);
+        return new Catalog([.. products.OrderBy(p => p.SignatureName, StringComparer.OrdinalIgnoreCase)], published)
+        {
+            Mappings = analog is null ? null : new CveMappings(
+                applicationMappings.Pairs, applicationMappings.Cves, cves.Count, applicationMappings.Records,
+                patchMappings.Pairs, patchMappings.Cves, patchMappings.PatchesWithCves, patchMappings.Patches),
+        };
     }
 
     // "certifications": [ { "category_name": "Antimalware", "certification": "platinum", "version": "4.0" }, ... ]
@@ -205,10 +230,12 @@ public static class CatalogReader
     /// (about 85 MB), so it is read as a stream of tokens instead of being loaded whole.
     /// Each association looks like: { "v4_pids": [101], "cve": "CVE-2009-3959", ... }
     /// </summary>
-    private static Dictionary<int, int> CountCves(string path)
+    private static Dictionary<int, int> CountCves(string path, out (int Pairs, int Cves, int Records) mappings)
     {
         var cvesByProduct = new Dictionary<int, HashSet<string>>();
+        mappings = default;
         if (!File.Exists(path)) return [];
+        int records = 0;
 
         var reader = new Utf8JsonReader(File.ReadAllBytes(path));
         var products = new List<int>();
@@ -230,6 +257,7 @@ public static class CatalogReader
             else if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == 4 && cve is not null)
             {
                 // End of one association: record its CVE against each of its products.
+                records++;
                 foreach (int product in products)
                 {
                     if (!cvesByProduct.TryGetValue(product, out HashSet<string>? set)) cvesByProduct[product] = set = [];
@@ -239,6 +267,9 @@ public static class CatalogReader
             }
         }
 
+        mappings = (cvesByProduct.Values.Sum(set => set.Count),
+                    cvesByProduct.Values.SelectMany(set => set).Distinct().Count(),
+                    records);
         return cvesByProduct.ToDictionary(p => p.Key, p => p.Value.Count);
     }
 

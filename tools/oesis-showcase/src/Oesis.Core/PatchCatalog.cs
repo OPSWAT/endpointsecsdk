@@ -121,6 +121,35 @@ public static class PatchCatalog
     }
 
     /// <summary>
+    /// How many (patch, CVE) pairs the catalogue has: each patch record lists the CVEs it
+    /// resolves in "resolvable_vulnerabilities". Reads a 30 MB file: call it off the UI thread.
+    /// </summary>
+    public static (int Pairs, int Cves, int PatchesWithCves, int Patches) CountCveMappings(SdkLocation sdk)
+    {
+        if (sdk.CatalogDirectory is not string folder) return default;
+        string file = Path.Combine(folder, "patch_aggregation_v2.json");
+        if (!File.Exists(file)) return default;
+
+        int pairs = 0, withCves = 0, patches = 0;
+        var cves = new HashSet<string>();
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(file));
+        foreach (JsonElement section in document.RootElement.GetProperty("oesis").EnumerateArray())
+        {
+            if (!section.TryGetProperty("patch_aggregation_v2", out JsonElement records) || records.ValueKind != JsonValueKind.Object) continue;
+            foreach (JsonProperty entry in records.EnumerateObject())
+            {
+                patches++;
+                string[] resolved = Strings(entry.Value, "resolvable_vulnerabilities");
+                if (resolved.Length == 0) continue;
+                withCves++;
+                pairs += resolved.Length;
+                cves.UnionWith(resolved);
+            }
+        }
+        return (pairs, cves.Count, withCves, patches);
+    }
+
+    /// <summary>
     /// Asks the download server how large the file is, without downloading it (an HTTP HEAD
     /// request). Returns null when the server does not say.
     /// </summary>

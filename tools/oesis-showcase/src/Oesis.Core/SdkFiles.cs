@@ -13,7 +13,9 @@ public enum SdkModule
     Vulnerability = 4,   // which CVEs the installed applications have
     Patch = 8,           // the latest installer of each application, and installing it
     AppRemover = 16,
-    OsData = 32,         // Windows operating-system patches and vulnerabilities: optional and large
+    OsData = 32,         // Vulnerability, largest choice: adds the Windows operating system (wuov2.dat)
+    VulnerabilityCompact = 64, // Vulnerability, smallest choice: the compact database (v2mod-vuln-oft.dat)
+    VulnerabilityFull = 128,   // Vulnerability, usual choice: the full database (v2mod.dat)
 }
 
 /// <summary>One file of an OESIS deployment: what it is for, its version and when OPSWAT released it.</summary>
@@ -30,6 +32,8 @@ public sealed record SdkFile(
     public bool Patch => Modules.HasFlag(SdkModule.Patch);
     public bool AppRemover => Modules.HasFlag(SdkModule.AppRemover);
     public bool OsData => Modules.HasFlag(SdkModule.OsData);
+    public bool VulnerabilityCompact => Modules.HasFlag(SdkModule.VulnerabilityCompact);
+    public bool VulnerabilityFull => Modules.HasFlag(SdkModule.VulnerabilityFull);
 
     /// <summary>Engine files: the SDK version and the file's own build, for example "4.3.6960.0 (2026.11.24.650)". Empty when not known.</summary>
     public string Version { get; init; } = "";
@@ -64,10 +68,14 @@ public sealed record SdkFile(
 ///                  vulnerability and patch databases (*.dat). OPSWAT publishes these about
 ///                  every four hours; a deployment should fetch them at least daily.
 ///
-/// Vulnerability and Patch are separate choices. Vulnerability needs the full vulnerability
-/// database (v2mod.dat). Patch needs the patch database (patch.dat) and the compact
-/// vulnerability data (v2mod-vuln-oft.dat). The Windows operating-system data (wuov2.dat and
-/// wiv-lite.dat, about 65 MB) is a further option and is not part of either by default.
+/// Vulnerability and Patch are separate choices.
+///
+///   Patch          needs only the patch database, patch.dat.
+///   Vulnerability  comes in three sizes, and you pick one:
+///                    compact   v2mod-vuln-oft.dat (about 6 MB)
+///                    full      v2mod.dat (about 26 MB)
+///                    with OS   v2mod.dat plus the Windows operating-system data: wuov2.dat,
+///                              its delta and wiv-lite.dat (about 66 MB more)
 ///
 /// Which library belongs to which module is from the SDK documentation ("Binaries" in
 /// docs/html/c_sdk.html). You only need to ship the files of the modules you use.
@@ -93,8 +101,8 @@ public static class SdkFiles
         ["libwavmodapi"] = new(false, Vapm, "The vulnerability and patch module", Endpoint: true),
         ["libwaremoval"] = new(false, SdkModule.AppRemover, "The removal module (AppRemover)"),
         ["libwaresource"] = new(true, Everywhere, "Product definitions: what the engine can detect, offline", Endpoint: true, Central: true),
-        ["v2mod.dat"] = new(true, SdkModule.Vulnerability, "Vulnerability database for applications (GetProductVulnerability)", Endpoint: true),
-        ["v2mod-vuln-oft.dat"] = new(true, SdkModule.Patch, "Compact vulnerability data, used alongside the patch database"),
+        ["v2mod.dat"] = new(true, SdkModule.VulnerabilityFull, "Vulnerability database for applications, full (GetProductVulnerability)", Endpoint: true),
+        ["v2mod-vuln-oft.dat"] = new(true, SdkModule.VulnerabilityCompact, "Vulnerability database for applications, compact"),
         ["patch.dat"] = new(true, SdkModule.Patch, "Patch database: the latest installer of each application"),
         ["ap_checksum.dat"] = new(true, SdkModule.None, "Installer checksums. Not counted in a module here"),
         ["wuov2.dat"] = new(true, SdkModule.OsData, "Windows Update offline data: missing operating-system patches", Endpoint: true),

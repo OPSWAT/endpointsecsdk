@@ -457,10 +457,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ModuleSizes.Clear();
             ModuleSizes.Add(ModuleSize.Of("CORE (ALWAYS)", files.Where(f => f.Core)));
             ModuleSizes.Add(ModuleSize.Of("POSTURE", files.Where(f => f.Posture)));
-            ModuleSizes.Add(ModuleSize.Of("VULNERABILITY", files.Where(f => f.Vulnerability)));
+            // Vulnerability is a range: from the compact database to the full one with the Windows OS data.
+            ModuleSizes.Add(ModuleSize.OfRange("VULNERABILITY",
+                files.Where(f => f.Vulnerability || f.VulnerabilityCompact),
+                files.Where(f => f.Vulnerability || f.VulnerabilityFull || f.OsData),
+                "from v2mod-vuln-oft.dat to v2mod.dat with wuov2.dat"));
             ModuleSizes.Add(ModuleSize.Of("PATCH", files.Where(f => f.Patch)));
             ModuleSizes.Add(ModuleSize.Of("APPREMOVER", files.Where(f => f.AppRemover)));
-            ModuleSizes.Add(ModuleSize.Of("OS DATA (OPTIONAL)", files.Where(f => f.OsData), "on top of Vulnerability or Patch"));
             ShowRunSdkTotals();
         }
         catch (IOException problem)
@@ -1510,6 +1513,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public int VapmAppRemoverCount { get; private set; }
     public int VapmRollbackCount { get; private set; }
 
+    // How many CVE mappings the catalogue has, for the two vulnerability pages.
+    public string ApplicationMappingCount { get; private set; } = "…";
+    public string ApplicationMappingDetail { get; private set; } = "Counting the catalogue…";
+    public string PatchMappingCount { get; private set; } = "…";
+    public string PatchMappingDetail { get; private set; } = "Counting the catalogue…";
+
+    private void ShowCveMappings(CveMappings? mappings)
+    {
+        if (mappings is null)
+        {
+            ApplicationMappingCount = PatchMappingCount = "0";
+            ApplicationMappingDetail = PatchMappingDetail = "The catalogue files are not on this machine";
+        }
+        else
+        {
+            ApplicationMappingCount = mappings.ApplicationMappings.ToString("N0");
+            ApplicationMappingDetail = $"In the catalogue: {mappings.MappedCves:N0} CVEs across {mappings.MappedApplications:N0} applications";
+            PatchMappingCount = mappings.PatchMappings.ToString("N0");
+            PatchMappingDetail = $"In the catalogue: {mappings.PatchedCves:N0} CVEs resolved by {mappings.PatchesWithCves:N0} patches";
+        }
+        foreach (string name in new[] { nameof(ApplicationMappingCount), nameof(ApplicationMappingDetail), nameof(PatchMappingCount), nameof(PatchMappingDetail) })
+            Changed(name);
+    }
+
     /// <summary>Runs on a background thread: the catalogue files are large.</summary>
     private void LoadCatalog(SdkLocation sdk)
     {
@@ -1535,6 +1562,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     return;
                 }
                 _catalog = rows;
+                ShowCveMappings(catalog.Mappings);
                 _rollbackTargets = rollbackTargets;
                 ShowRollbackTargets();
                 CatalogCategories.Clear();

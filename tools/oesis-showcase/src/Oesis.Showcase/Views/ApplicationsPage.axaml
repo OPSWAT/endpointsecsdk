@@ -57,6 +57,12 @@
     </Border>
 
     <!-- Details of the selected application: its CVEs and the SDK reply they came from -->
+    <!-- Close the details: clears the selection -->
+    <Button Grid.Row="3" ZIndex="1" Command="{Binding CloseDetailsCommand}" IsVisible="{Binding HasSelectedProduct}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,10,0" Padding="6" Background="Transparent"
+            ToolTip.Tip="Close the details" AutomationProperties.Name="Close the details">
+      <Image Source="/Assets/icons/x.png" Width="14" Height="14" />
+    </Button>
     <Border Grid.Row="3" Classes="card" Margin="0,12,0,0" Height="350" IsVisible="{Binding HasSelectedProduct}">
      <Grid RowDefinitions="*,Auto">
       <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,16,*" DataContext="{Binding SelectedProduct}" x:DataType="vm:ProductRow">
@@ -73,7 +79,7 @@
               <Run Text="    Latest known " Foreground="{x:Static app:Palette.Muted}" /><Run Text="{Binding LatestVersion}" />
             </TextBlock>
           </StackPanel>
-          <StackPanel Grid.Column="2" Spacing="3" IsVisible="{Binding HasInstaller}">
+          <StackPanel Grid.Column="2" Spacing="3" IsVisible="{Binding HasInstaller}" Margin="0,0,30,0">
             <TextBlock Text="LATEST INSTALLER" Classes="label" />
             <SelectableTextBlock Text="{Binding InstallerUrl}" TextTrimming="CharacterEllipsis" FontSize="12.5" />
             <SelectableTextBlock Text="{Binding InstallerSha256}" Classes="code" TextTrimming="CharacterEllipsis"
@@ -84,11 +90,12 @@
         <!-- The CVEs found for this application -->
         <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="Auto,*">
           <TextBlock Classes="label" Margin="0,0,0,8">
-            <Run Text="CVES FOUND: " /><Run Text="{Binding CveCount}" />
+            <Run Text="CVES FOUND: " /><Run Text="{Binding CveCount}" /><Run Text="      CLICK ONE FOR ITS RAW JSON" />
           </TextBlock>
           <TextBlock Grid.Row="1" Text="None found in the installed version." Classes="muted" IsVisible="{Binding !HasCves}" />
           <!-- A ListBox creates only the rows on screen. An application can have over a thousand CVEs. -->
-          <ListBox Grid.Row="1" IsVisible="{Binding HasCves}" ItemsSource="{Binding Cves}" Background="Transparent" Padding="0">
+          <ListBox Grid.Row="1" IsVisible="{Binding HasCves}" ItemsSource="{Binding Cves}" Background="Transparent" Padding="0"
+                   SelectionChanged="ShowCveJson">
             <ListBox.Styles>
               <Style Selector="ListBoxItem">
                 <Setter Property="Padding" Value="0" />

@@ -68,6 +68,12 @@
     </Border>
 
     <!-- Details of the selected product -->
+    <!-- Close the details: clears the selection -->
+    <Button Grid.Row="5" ZIndex="1" Command="{Binding CloseDetailsCommand}" IsVisible="{Binding HasSelectedPostureEntry}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,10,0" Padding="6" Background="Transparent"
+            ToolTip.Tip="Close the details" AutomationProperties.Name="Close the details">
+      <Image Source="/Assets/icons/x.png" Width="14" Height="14" />
+    </Button>
     <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="250" IsVisible="{Binding HasSelectedPostureEntry}">
       <ScrollViewer DataContext="{Binding SelectedPostureEntry}" x:DataType="vm:CatalogRow">
         <StackPanel Spacing="8" Margin="0,0,12,0">

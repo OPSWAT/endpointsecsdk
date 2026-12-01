@@ -432,16 +432,25 @@ public sealed record DeploymentFileRow(SdkFile File, bool UseLocalTime = true)
     public string Released => File.Released is not { } time ? "" :
         UseLocalTime ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : time.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " GMT";
     public string Posture => File.Posture ? "Yes" : "";
-    public string Vulnerability => File.Vulnerability ? "Yes" : "";
+    /// <summary>"Yes" for the libraries; for the databases, which size of Vulnerability uses them.</summary>
+    public string Vulnerability =>
+        File.Vulnerability ? "Yes" : File.VulnerabilityCompact ? "Compact" : File.VulnerabilityFull ? "Full" : File.OsData ? "With OS" : "";
     public string Patch => File.Patch ? "Yes" : "";
     public string AppRemover => File.AppRemover ? "Yes" : "";
-    public string OsData => File.OsData ? "Optional" : "";
     public string Purpose => File.FoundIn == "" ? File.Purpose : $"{File.Purpose}. Found in {File.FoundIn}, not in the SDK folder";
 }
 
 /// <summary>How much one module needs on disk, core files included, split into engine and data.</summary>
 public sealed record ModuleSize(string Module, string Total, string Engine, string Data, string Note, string Files)
 {
+    /// <summary>A module that comes in sizes: the smallest and the largest set of files.</summary>
+    public static ModuleSize OfRange(string module, IEnumerable<SdkFile> smallest, IEnumerable<SdkFile> largest, string note)
+    {
+        ModuleSize low = Of(module, smallest), high = Of(module, largest);
+        return new ModuleSize(module, $"{low.Total.Replace(" MB", "")} to {high.Total}", low.Engine,
+            $"{low.Data.Replace(" MB", "")} to {high.Data}", note, "");
+    }
+
     public static ModuleSize Of(string module, IEnumerable<SdkFile> files, string note = "")
     {
         SdkFile[] list = [.. files];

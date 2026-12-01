@@ -78,6 +78,12 @@
     </Border>
 
     <!-- Details of the selected product: what the SDK can do on the left, the newest patch on the right -->
+    <!-- Close the details: clears the selection -->
+    <Button Grid.Row="5" ZIndex="1" Command="{Binding CloseDetailsCommand}" IsVisible="{Binding HasSelectedVapmEntry}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,10,0" Padding="6" Background="Transparent"
+            ToolTip.Tip="Close the details" AutomationProperties.Name="Close the details">
+      <Image Source="/Assets/icons/x.png" Width="14" Height="14" />
+    </Button>
     <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" Height="300" IsVisible="{Binding HasSelectedVapmEntry}">
       <ScrollViewer>
         <Grid ColumnDefinitions="*,24,*" Margin="0,0,12,0">

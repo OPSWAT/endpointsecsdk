@@ -95,9 +95,35 @@ public partial class CallsPanel : UserControl
 
 public partial class FleetPage : UserControl { public FleetPage() => InitializeComponent(); }
 
+/// <summary>The pop-out with one CVE as the SDK returned it, and a summary of what the reply includes.</summary>
+public partial class CveJsonWindow : Window
+{
+    public CveJsonWindow() => InitializeComponent();
+
+    private void CloseWindow(object? sender, RoutedEventArgs e) => Close();
+
+    private async void CopyJson(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not CveJsonView view || Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(view.Json);
+        CopyButton.Content = "Copied";
+    }
+}
+
 public partial class ApplicationsPage : UserControl
 {
     public ApplicationsPage() => InitializeComponent();
+
+    /// <summary>A CVE in the list was clicked: show its raw JSON in a window of its own.</summary>
+    private async void ShowCveJson(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ListBox list || list.SelectedItem is not CveRow cve) return;
+        if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this) is not Window owner) return;
+
+        list.SelectedItem = null; // so the same CVE can be clicked again
+        CveJsonView view = await viewModel.ReadCveJsonAsync(cve);
+        new CveJsonWindow { DataContext = view }.Show(owner);
+    }
 
     /// <summary>"Export CSV": ask where to save, then write the applications list.</summary>
     private async void ExportCsv(object? sender, RoutedEventArgs e)

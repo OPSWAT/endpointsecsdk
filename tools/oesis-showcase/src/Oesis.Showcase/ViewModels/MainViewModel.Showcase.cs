@@ -12,6 +12,9 @@ namespace Oesis.Showcase.ViewModels;
 /// <summary>One stop of the guided tour: a page, what to say about it, and what to select there.</summary>
 public sealed record TourStop(string Page, string Title, string Says, Action? Arrive = null);
 
+/// <summary>What the CVE pop-out shows: the raw JSON of one CVE and a summary of what it includes.</summary>
+public sealed record CveJsonView(string Title, string Subtitle, string Json, string Summary, Uri TriUrl);
+
 /// <summary>One endpoint on the Fleet page.</summary>
 public sealed record FleetRow(FleetResult Result)
 {
@@ -40,6 +43,118 @@ public sealed record FleetAffectedRow(string Endpoint, string Product, string Ve
 //   Watch               the access policy checked again every 20 seconds, so it reacts
 public sealed partial class MainViewModel
 {
+    // ---- Closing a details panel ----------------------------------------------------------
+
+    /// <summary>The X on a details panel: clears the selection, which hides the panel.</summary>
+    public ICommand CloseDetailsCommand => new RelayCommand(() =>
+    {
+        SelectedProduct = null;
+        SelectedCve = null;
+        SelectedVapmEntry = null;
+        SelectedPostureEntry = null;
+        SelectedCatalogCve = null;
+        SelectedRemoval = null;
+    });
+
+    // ---- One CVE's raw JSON, for the pop-out on the Applications page ---------------------
+
+    /// <summary>
+    /// The entry for one CVE, cut out of the GetProductVulnerability (50505) reply that reported
+    /// it, with a list of what that entry includes.
+    /// </summary>
+    public async Task<CveJsonView> ReadCveJsonAsync(CveRow cve)
+    {
+        string application = cve.Owner?.Name ?? "";
+        int signature = cve.Owner?.Product.Signature ?? 0;
+        string subtitle = $"{application}  ·  GetProductVulnerability (method 50505) for signature {signature}  ·  one entry of \"cves\"";
+
+        // The whole reply is in the recorded calls; the text on the page may have been cut.
+        string marker = $"\"signature\": {signature}";
+        OesisCall? call = Calls.Select(row => row.Call).FirstOrDefault(c => c.Method == 50505 && Mentions(c.RequestJson, marker));
+        if (call is null)
+            return new CveJsonView(cve.Id, subtitle, "The SDK call for this application is no longer in the recorded calls. Use Scan again.", "", cve.TriUrl);
+
+        return await Task.Run(() =>
+        {
+            JsonNode? entry = null;
+            try
+            {
+                entry = (JsonNode.Parse(call.ResponseJson)?["result"]?["cves"] as JsonArray)?
+                    .FirstOrDefault(c => string.Equals(c?["cve"]?.ToString(), cve.Id, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (JsonException) { }
+
+            return entry is JsonObject found
+                ? new CveJsonView(cve.Id, subtitle, found.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), Summarise(found), cve.TriUrl)
+                : new CveJsonView(cve.Id, subtitle, "This CVE was not found in the recorded reply.", "", cve.TriUrl);
+        });
+
+        static bool Mentions(string request, string marker)
+        {
+            int at = request.IndexOf(marker, StringComparison.Ordinal);
+            return at >= 0 && (at + marker.Length >= request.Length || !char.IsDigit(request[at + marker.Length]));
+        }
+    }
+
+    /// <summary>What a CVE entry includes, one line per field, in plain words where the field is a known one.</summary>
+    private static string Summarise(JsonObject entry)
+    {
+        var lines = new List<string>();
+        void Add(string name, JsonNode? value, string prefix = "")
+        {
+            string label = prefix + name + (Meaning.TryGetValue(name, out string? meaning) ? $" ({meaning})" : "");
+            switch (value)
+            {
+                case null:
+                    break;
+                case JsonArray list:
+                    lines.Add(list.Count == 0 ? $"{label}: none listed" : $"{label}: {list.Count} {(list.Count == 1 ? "entry" : "entries")}");
+                    break;
+                case JsonObject group:
+                    string[] filled = [.. group.Where(p => p.Value is JsonValue && p.Value.ToString() is not ("" or "0")).Select(p => $"{p.Key} {Short(p.Value!.ToString())}")];
+                    lines.Add(filled.Length == 0 ? $"{label}: present, but every field is empty" : $"{label}: {string.Join(", ", filled.Take(6))}{(filled.Length > 6 ? ", …" : "")}");
+                    break;
+                default:
+                    string text = value.ToString();
+                    if (text == "") lines.Add($"{label}: empty");
+                    else if (name.EndsWith("_epoch") && long.TryParse(text, out long seconds) && seconds > 0)
+                        lines.Add($"{label}: {DateTimeOffset.FromUnixTimeSeconds(seconds):yyyy-MM-dd}");
+                    else lines.Add($"{label}: {Short(text)}");
+                    break;
+            }
+        }
+
+        foreach (var (name, value) in entry.Where(p => p.Key != "details")) Add(name, value);
+        if (entry["details"] is JsonObject details)
+            foreach (var (name, value) in details) Add(name, value, "details.");
+
+        int filledIn = lines.Count(line => !line.EndsWith(": empty") && !line.EndsWith("is empty") && !line.EndsWith("none listed"));
+        return $"{lines.Count} fields, {filledIn} of them filled in:\n" + string.Join("\n", lines.Select(line => "•  " + line));
+
+        static string Short(string text) => text.Length <= 90 ? text : text[..90] + "…";
+    }
+
+    // What the fields of a CVE entry mean, for the summary.
+    private static readonly Dictionary<string, string> Meaning = new()
+    {
+        ["cve"] = "the CVE id",
+        ["description"] = "what the vulnerability is",
+        ["severity"] = "OPSWAT's rating",
+        ["severity_index"] = "OPSWAT's score, 0 to 100",
+        ["static_id"] = "the SDK's own id for the CVE",
+        ["cvss_3_0"] = "CVSS version 3 score and vector",
+        ["cvss_2_0"] = "CVSS version 2 score",
+        ["epss"] = "probability of exploitation",
+        ["cwe"] = "the kind of weakness",
+        ["cpe"] = "the affected product, as CPE names",
+        ["references"] = "links to advisories",
+        ["resolution"] = "how to fix it",
+        ["published_epoch"] = "when it was published",
+        ["last_modified_epoch"] = "when it was last changed",
+        ["opswat_products_info"] = "OPSWAT products that address it",
+        ["cisa"] = "CISA's Known Exploited Vulnerabilities list",
+    };
+
     // ---- The guided tour ----------------------------------------------------------------
 
     private TourStop[] _tour = [];
@@ -306,17 +421,42 @@ public sealed partial class MainViewModel
 
     // ---- The deployment sizing sheet (Build page) ---------------------------------------
 
-    private bool _sizePosture = true, _sizeVulnerability = true, _sizePatch = true, _sizeAppRemover, _sizeOsData;
-    public bool SizeVulnerability { get => _sizeVulnerability; set { Set(ref _sizeVulnerability, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
-    /// <summary>The Windows operating-system patch and vulnerability data: large, and off unless asked for.</summary>
-    public bool SizeOsData { get => _sizeOsData; set { Set(ref _sizeOsData, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
+    private bool _sizePosture = true, _sizePatch = true, _sizeAppRemover;
+
+    /// <summary>Vulnerability comes in three sizes, by which database is shipped.</summary>
+    public IReadOnlyList<string> VulnerabilitySizes { get; } =
+    [
+        "No vulnerability",
+        "Vulnerability, compact (v2mod-vuln-oft.dat)",
+        "Vulnerability, full (v2mod.dat)",
+        "Vulnerability, full with Windows OS (v2mod.dat, wuov2.dat)",
+    ];
+
+    private string _sizeVulnerability = "Vulnerability, full (v2mod.dat)";
+    public string SizeVulnerability
+    {
+        get => _sizeVulnerability;
+        set { if (value is null) return; Set(ref _sizeVulnerability, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); }
+    }
     public bool SizePosture { get => _sizePosture; set { Set(ref _sizePosture, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
     public bool SizePatch { get => _sizePatch; set { Set(ref _sizePatch, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
     public bool SizeAppRemover { get => _sizeAppRemover; set { Set(ref _sizeAppRemover, value); Changed(nameof(SizingSheet)); Changed(nameof(SizingTotal)); } }
 
     private IEnumerable<SdkFile> SizedFiles() => DeploymentFiles.Select(row => row.File)
-        .Where(f => f.Core || (SizePosture && f.Posture) || (SizeVulnerability && f.Vulnerability) || (SizePatch && f.Patch) ||
-                    (SizeAppRemover && f.AppRemover) || (SizeOsData && f.OsData));
+        .Where(f => f.Core || (SizePosture && f.Posture) || (SizePatch && f.Patch) || (SizeAppRemover && f.AppRemover) ||
+                    VulnerabilityNeeds(f));
+
+    private bool VulnerabilityNeeds(SdkFile file)
+    {
+        int size = VulnerabilitySizes.ToList().IndexOf(SizeVulnerability); // 0 none, 1 compact, 2 full, 3 full with OS
+        return size switch
+        {
+            1 => file.Vulnerability || file.VulnerabilityCompact,
+            2 => file.Vulnerability || file.VulnerabilityFull,
+            3 => file.Vulnerability || file.VulnerabilityFull || file.OsData,
+            _ => false,
+        };
+    }
 
     private static string Megabytes(long bytes) => $"{bytes / 1048576.0:F1} MB";
 
@@ -337,8 +477,8 @@ public sealed partial class MainViewModel
         get
         {
             SdkFile[] files = [.. SizedFiles()];
-            string modules = string.Join(", ", new[] { "Core", SizePosture ? "Posture" : "", SizeVulnerability ? "Vulnerability" : "", SizePatch ? "Patch" : "",
-                                                       SizeAppRemover ? "AppRemover" : "", SizeOsData ? "Windows OS data" : "" }.Where(m => m != ""));
+            string modules = string.Join(", ", new[] { "Core", SizePosture ? "Posture" : "", SizeVulnerability == VulnerabilitySizes[0] ? "" : SizeVulnerability,
+                                                       SizePatch ? "Patch" : "", SizeAppRemover ? "AppRemover" : "" }.Where(m => m != ""));
             var text = new StringBuilder();
             text.AppendLine($"OESIS SDK deployment sizing: {modules}");
             text.AppendLine($"Platform: {System.Runtime.InteropServices.RuntimeInformation.OSDescription.Trim()}, from the SDK files on this machine");

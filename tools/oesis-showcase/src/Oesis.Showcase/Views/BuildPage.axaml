@@ -46,7 +46,7 @@
     <StackPanel Grid.Row="3" Margin="0,14,0,10" Spacing="8">
       <TextBlock Text="FILES TO DEPLOY ON THIS PLATFORM" Classes="eyebrow" Margin="0" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily. Vulnerability and Patch are separate; the Windows operating-system data is optional and not counted in either." />
+                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily. Vulnerability and Patch are separate. Patch needs only patch.dat. Vulnerability ranges from the compact database (v2mod-vuln-oft.dat) to the full one (v2mod.dat) with the Windows operating-system data (wuov2.dat)." />
       <!-- The two totals asked for most: all the libraries, and the least that runs the SDK -->
       <Border Classes="card" Padding="16,12">
         <StackPanel Spacing="4">
@@ -60,11 +60,10 @@
             <StackPanel Orientation="Horizontal" Spacing="14">
               <TextBlock Text="Size a deployment:" Classes="muted" VerticalAlignment="Center" />
               <CheckBox Content="Posture" IsChecked="{Binding SizePosture}" />
-              <CheckBox Content="Vulnerability" IsChecked="{Binding SizeVulnerability}" />
               <CheckBox Content="Patch" IsChecked="{Binding SizePatch}" />
               <CheckBox Content="AppRemover" IsChecked="{Binding SizeAppRemover}" />
-              <CheckBox Content="Windows OS data" IsChecked="{Binding SizeOsData}"
-                        ToolTip.Tip="wuov2.dat and wiv-lite.dat: operating-system patches and vulnerabilities. About 65 MB, so it is left out unless you need it." />
+              <ComboBox ItemsSource="{Binding VulnerabilitySizes}" SelectedItem="{Binding SizeVulnerability}" Width="430" CornerRadius="8"
+                        ToolTip.Tip="Vulnerability comes in three sizes, by which database you ship" />
             </StackPanel>
           </DockPanel>
           <TextBlock Text="{Binding SizingTotal}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
@@ -104,10 +103,9 @@
           <DataGridTextColumn Header="VERSION (BUILD)" Binding="{Binding Version}" x:DataType="vm:DeploymentFileRow" Width="205" />
           <DataGridTextColumn Header="RELEASED" Binding="{Binding Released}" x:DataType="vm:DeploymentFileRow" Width="140" />
           <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="85" />
-          <DataGridTextColumn Header="VULN" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="65" />
+          <DataGridTextColumn Header="VULNERABILITY" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="130" />
           <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="70" />
           <DataGridTextColumn Header="REMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="90" />
-          <DataGridTextColumn Header="OS DATA" Binding="{Binding OsData}" x:DataType="vm:DeploymentFileRow" Width="85" />
           <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" MinWidth="160" />
         </DataGrid.Columns>
       </DataGrid>

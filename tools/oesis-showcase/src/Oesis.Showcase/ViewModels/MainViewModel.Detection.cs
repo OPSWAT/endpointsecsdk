@@ -204,7 +204,7 @@ public sealed partial class MainViewModel
             EndpointModeFiles.Clear();
             foreach (SdkFile file in files.Where(f => f.ForEndpointDetection).OrderBy(f => f.OsData))
                 EndpointModeFiles.Add(new NeededFile(
-                    file.OsData ? "Windows OS, offline" : file.Vulnerability && !file.Core && file.IsData ? "Third-party applications" : "Both",
+                    file.OsData ? "Windows OS, offline" : file.VulnerabilityFull ? "Third-party applications" : "Both",
                     file.Name, file.Bytes, Kind(file), file.Purpose));
 
             CentralModeFiles.Clear();

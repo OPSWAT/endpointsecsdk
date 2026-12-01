@@ -116,6 +116,21 @@ internal static class Screenshot
             viewModel.EndTourCommand.Execute(null);
             viewModel.ShowCalls = false;
 
+            // The pop-out with one CVE's raw JSON and the summary of what it includes.
+            if (viewModel.AllCves.FirstOrDefault() is { } popped)
+            {
+                var popup = new Views.CveJsonWindow { DataContext = await viewModel.ReadCveJsonAsync(popped) };
+                popup.Show(window);
+                await Task.Delay(1500);
+                using (var picture = new RenderTargetBitmap(
+                           new PixelSize((int)popup.Bounds.Width, (int)popup.Bounds.Height), new Vector(96, 96)))
+                {
+                    picture.Render(popup);
+                    picture.Save(Path.Combine(folder, "cve-json.png"));
+                }
+                popup.Close();
+            }
+
             // The SDK calls panel minimized.
             viewModel.SelectedPage = "Applications";
             viewModel.ShowCalls = false;
