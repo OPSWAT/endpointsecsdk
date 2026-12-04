@@ -12,9 +12,9 @@
       <Button DockPanel.Dock="Right" Classes="primary" Content="Run endpoint detection" VerticalAlignment="Bottom"
               Command="{Binding RunEndpointDetectionCommand}" IsEnabled="{Binding !IsBusy}" />
       <StackPanel>
-        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
         <TextBlock Text="Endpoint Detection" Classes="title" />
-        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
+        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap" Height="46"
                    Text="The endpoint has the SDK's vulnerability database and works out its own CVEs, for its applications and its operating system, then hands the finished result to your server. This is what the scan on the other pages does. Run it to watch each step with live SDK calls. The code is Oesis.Core/Vulnerabilities.cs." />
       </StackPanel>
     </DockPanel>
@@ -22,7 +22,7 @@
     <!-- The picture of this mode. The part that is working is animated during a run. -->
     <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
       <StackPanel Spacing="8">
-        <app:WorkflowDiagram Height="132" Mode="Endpoint" Stage="{Binding EndpointStage}" Facts="{Binding WorkflowFacts}" />
+        <app:WorkflowDiagram Height="172" Mode="Endpoint" Stage="{Binding EndpointStage}" Facts="{Binding WorkflowFacts}" />
       </StackPanel>
     </Border>
 

@@ -7,7 +7,7 @@
   <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,14">
-      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="CATALOG" Classes="eyebrow" />
       <TextBlock Text="Posture Catalog" Classes="title" />
       <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
                  Text="The support chart: every product the SDK recognises and what it can ask each one. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />

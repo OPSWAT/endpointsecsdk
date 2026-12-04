@@ -500,13 +500,44 @@ public sealed class RequirementToggle(string id, string name, bool required, Act
         get => _isRequired;
         set { Set(ref _isRequired, value); changed(); }
     }
+
+    private CheckResult? _check;
+    /// <summary>How this device does on the check, whether or not the resource requires it.</summary>
+    public CheckResult? Check
+    {
+        get => _check;
+        set { Set(ref _check, value); Changed(nameof(Mark)); Changed(nameof(MarkBrush)); Changed(nameof(Tip)); }
+    }
+    /// <summary>✓ passes, ✕ fails, ? could not be verified.</summary>
+    public string Mark => Check?.Status switch { CheckStatus.Pass => "✓", CheckStatus.Fail => "✕", null => "", _ => "?" };
+    public IBrush MarkBrush => Check?.Status switch { CheckStatus.Pass => Palette.Good, CheckStatus.Fail => Palette.Bad, _ => Palette.Warning };
+    public string Tip => Check is null ? Name : $"{Check.Name}: {Check.Status switch { CheckStatus.Pass => "this device passes", CheckStatus.Fail => "this device fails", _ => "could not be verified" }}. {Check.Detail}";
 }
 
-/// <summary>One resource in the policy editor, with a tick box per posture check.</summary>
-public sealed record PolicyResourceRow(ProtectedResource Resource, IReadOnlyList<RequirementToggle> Requirements)
+/// <summary>
+/// One resource in the policy editor: a tick box per posture check, and beside them the
+/// decision those ticks lead to on this device, so a change and its consequence are seen together.
+/// </summary>
+public sealed class PolicyResourceRow(ProtectedResource resource, IReadOnlyList<RequirementToggle> requirements) : ObservableObject
 {
+    public ProtectedResource Resource { get; } = resource;
+    public IReadOnlyList<RequirementToggle> Requirements { get; } = requirements;
     public string Name => Resource.Name;
     public string Type => Resource.Type;
+
+    private AccessDecision? _decision;
+    /// <summary>What AccessPolicy.Decide says for the ticks as they are now, saved or not.</summary>
+    public AccessDecision? Decision
+    {
+        get => _decision;
+        set { _decision = value; Changed(); Changed(nameof(Verdict)); Changed(nameof(VerdictLine)); Changed(nameof(VerdictBrush)); Changed(nameof(Reason)); }
+    }
+
+    /// <summary>"Allowed" or "Blocked": a word, so the verdict does not rest on colour alone.</summary>
+    public string Verdict => Decision is null ? "Not decided yet" : Decision.Granted ? "Allowed" : "Blocked";
+    public string VerdictLine => $"{Name} — {Verdict}";
+    public IBrush VerdictBrush => Decision is null ? Palette.Muted : Decision.Granted ? Palette.Good : Palette.Bad;
+    public string Reason => Decision?.Reason ?? "Waiting for the scan to finish.";
 }
 
 /// <summary>One named posture check of the access policy.</summary>

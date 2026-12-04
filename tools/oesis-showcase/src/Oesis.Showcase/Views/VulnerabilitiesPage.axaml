@@ -13,7 +13,7 @@
                        VerticalAlignment="Bottom" Padding="0" Margin="16,0,0,0"
                        ToolTip.Tip="OPSWAT's vulnerability intelligence site. Select a CVE below for a link straight to its page there." />
       <StackPanel>
-        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
         <TextBlock Text="Vulnerabilities" Classes="title" />
         <TextBlock Text="Inspect the findings behind this endpoint's vulnerability score. Every CVE here applies to an installed version. Method 50505, from the offline data file v2mod.dat."
                    Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />

@@ -67,7 +67,7 @@ public static class Vulnerabilities
 
     // One entry of "cves": the id, OPSWAT's severity, and "details" with CVSS, EPSS, CWE, dates,
     // references and the version that fixes it.
-    private static Cve Read(JsonNode cve)
+    internal static Cve Read(JsonNode cve)
     {
         JsonNode? details = cve["details"];
         JsonNode? cvss = details?["cvss_3_0"];

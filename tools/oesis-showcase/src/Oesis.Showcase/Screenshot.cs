@@ -12,6 +12,63 @@ namespace Oesis.Showcase;
 /// </summary>
 internal static class Screenshot
 {
+    private static void Save(Avalonia.Controls.Window window, string file)
+    {
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(file);
+    }
+
+    /// <summary>
+    /// Changes the Finance file share's requirements as a presenter would and records the verdict
+    /// and reason shown beside them after each change (policy-check.txt and three pictures).
+    /// Nothing is saved, and the ticks are put back.
+    /// </summary>
+    private static async Task CheckFinancePolicy(MainViewModel viewModel, Avalonia.Controls.Window window, string folder)
+    {
+        PolicyResourceRow? finance = viewModel.PolicyResources.FirstOrDefault(r => r.Name == "Finance file share");
+        if (finance is null) return;
+        var log = new System.Text.StringBuilder();
+        Dictionary<string, bool> original = finance.Requirements.ToDictionary(r => r.Id, r => r.IsRequired);
+
+        async Task Record(string step, string picture)
+        {
+            await Task.Delay(500);
+            log.AppendLine(step);
+            log.AppendLine($"  required: {string.Join(", ", finance.Requirements.Where(r => r.IsRequired).Select(r => $"{r.Name} {r.Mark}"))}");
+            log.AppendLine($"  shown:    {finance.VerdictLine}");
+            log.AppendLine($"  reason:   {finance.Reason}");
+            log.AppendLine($"  status:   \"{viewModel.PolicyStatus}\" (empty means not saved)");
+            log.AppendLine();
+            using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(folder, picture));
+        }
+        void Tick(string id, bool on) => finance.Requirements.First(r => r.Id == id).IsRequired = on;
+
+        await Record("1. As the policy file has it", "policy-1-start.png");
+
+        // A second requirement this device does not pass, if there is one, so two things block.
+        RequirementToggle? second = finance.Requirements.FirstOrDefault(r =>
+            !r.IsRequired && r.Id != "no_serious_vulnerabilities" && r.Check is { Status: not Oesis.Core.CheckStatus.Pass });
+        if (second is not null)
+        {
+            second.IsRequired = true;
+            await Record($"2. Also require \"{second.Name}\", which this device does not pass", "policy-2-two-blocking.png");
+        }
+        Tick("no_serious_vulnerabilities", false);
+        await Record("3. Stop requiring \"No serious vulnerabilities\"" + (second is null ? "" : $": \"{second.Name}\" still blocks"), "policy-3-one-removed.png");
+        if (second is not null)
+        {
+            second.IsRequired = false;
+            await Record($"4. Stop requiring \"{second.Name}\" as well", "policy-4-both-removed.png");
+        }
+
+        foreach (RequirementToggle toggle in finance.Requirements) toggle.IsRequired = original[toggle.Id];
+        await Record("5. Ticks put back", "policy-5-restored.png");
+        File.WriteAllText(Path.Combine(folder, "policy-check.txt"), log.ToString());
+    }
+
     public static void RunIfRequested(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel viewModel)
     {
         string[] args = desktop.Args ?? [];
@@ -20,6 +77,15 @@ internal static class Screenshot
 
         string folder = args[at + 1];
         Directory.CreateDirectory(folder);
+
+        // "--size 1280x720" makes the window that size, to check the layout at a given resolution.
+        int sizeAt = Array.IndexOf(args, "--size");
+        if (sizeAt >= 0 && sizeAt + 1 < args.Length && args[sizeAt + 1].Split('x') is [var wide, var high] &&
+            double.TryParse(wide, out double width) && double.TryParse(high, out double height))
+        {
+            desktop.MainWindow!.Width = width;
+            desktop.MainWindow!.Height = height;
+        }
 
         // A picture a few seconds after opening, to show what the saved scan gives before the new one is done.
         DispatcherTimer.RunOnce(() =>
@@ -50,17 +116,34 @@ internal static class Screenshot
                         ?? viewModel.VapmCatalog.FirstOrDefault();
                 if (page == "Access policy")
                 {
+                    await CheckFinancePolicy(viewModel, window, folder);
+
                     // Watch: wait for the first live re-check of the security products.
                     viewModel.WatchPosture = true;
                     for (int waited = 0; waited < 90 && !viewModel.WatchStatus.Contains("last checked"); waited++) await Task.Delay(1000);
                     viewModel.WatchPosture = false;
                 }
-                if (page == "Endpoint Detection") await viewModel.RunEndpointDetectionAsync();
-                if (page == "Centralized Detection") await viewModel.RunCentralDetectionAsync();
-                if (page == "Fleet")
+                if (page == "OS Patches")
                 {
-                    await viewModel.MatchFleetAsync(addSamples: true);
-                    viewModel.SelectedFleetCve = viewModel.FleetCves.FirstOrDefault();
+                    await viewModel.ScanOperatingSystemAsync();
+                    File.WriteAllText(Path.Combine(folder, "os-patches.txt"),
+                        $"{viewModel.SystemName} {viewModel.SystemVersion}\nupdater: {viewModel.SystemAgent} ({viewModel.SystemAgentDetail})\n" +
+                        $"missing {viewModel.SystemMissingCount}, installed {viewModel.SystemInstalledCount}, CVEs {viewModel.SystemCveCount}\n" +
+                        $"status: {viewModel.OsScanStatus}\n" +
+                        string.Join("\n", viewModel.SystemPatches.Select(p => $"patch {p.Id}: {p.CveCount} CVEs [{string.Join(", ", p.Cves.Select(c => c.Id))}] {p.Title}")) + "\n" +
+                        string.Join("\n", viewModel.SystemInstalled.Take(5).Select(p => $"installed {p.Id} | {p.Category} | {p.Title}")));
+                }
+                if (page is "Endpoint Detection" or "Centralized Detection")
+                {
+                    // The picture before a run, part-way through one, and (below, with the others) after it.
+                    string name = page.ToLowerInvariant().Replace(' ', '-');
+                    await Task.Delay(700);
+                    Save(window, Path.Combine(folder, name + "-before.png"));
+
+                    Task run = page == "Endpoint Detection" ? viewModel.RunEndpointDetectionAsync() : viewModel.RunCentralDetectionAsync();
+                    await Task.Delay(4000);
+                    Save(window, Path.Combine(folder, name + "-running.png"));
+                    await run;
                 }
                 if (page == "Vulnerabilities")
                     viewModel.SelectedCve = viewModel.AllCves.FirstOrDefault();

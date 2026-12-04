@@ -20,7 +20,16 @@ public partial class OverviewPage : UserControl
 
 public partial class CompliancePage : UserControl { public CompliancePage() => InitializeComponent(); }
 
-public partial class AccessPolicyPage : UserControl { public AccessPolicyPage() => InitializeComponent(); }
+public partial class AccessPolicyPage : UserControl
+{
+    public AccessPolicyPage()
+    {
+        InitializeComponent();
+        // On a narrow page each resource's verdict moves from beside its requirements to just
+        // below them (the "narrow" styles in the .axaml), so it is never pushed off screen.
+        SizeChanged += (_, size) => Classes.Set("narrow", size.NewSize.Width < 1120);
+    }
+}
 
 public partial class VapmCatalogPage : UserControl { public VapmCatalogPage() => InitializeComponent(); }
 
@@ -93,7 +102,18 @@ public partial class CallsPanel : UserControl
     }
 }
 
-public partial class FleetPage : UserControl { public FleetPage() => InitializeComponent(); }
+public partial class OsPatchesPage : UserControl
+{
+    public OsPatchesPage() => InitializeComponent();
+
+    /// <summary>One of the SDK's replies from the OS scan, as raw JSON in a dialog. The button's Tag says which.</summary>
+    private async void ShowReply(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string which }) return;
+        if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this) is not Window owner) return;
+        await new CveJsonWindow { DataContext = viewModel.OsReply(which) }.ShowDialog(owner);
+    }
+}
 
 /// <summary>The pop-out with one CVE as the SDK returned it, and a summary of what the reply includes.</summary>
 public partial class CveJsonWindow : Window

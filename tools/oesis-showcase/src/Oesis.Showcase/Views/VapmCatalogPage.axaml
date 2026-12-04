@@ -8,7 +8,7 @@
   <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,14">
-      <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+      <TextBlock Text="CATALOG" Classes="eyebrow" />
       <TextBlock Text="Patch Catalog" Classes="title" />
       <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
                  Text="The products the SDK can patch, remove or find CVEs in, and how each is patched, with the latest patch's version, date, download URL, SHA-256, architectures and reboot need, and whether it can be rolled back. Read from the catalogue files, so no SDK call or endpoint is involved. Select a product for its details." />

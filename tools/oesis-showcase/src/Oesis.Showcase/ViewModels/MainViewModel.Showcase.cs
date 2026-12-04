@@ -20,29 +20,9 @@ public sealed record CveJsonView(string Title, string Subtitle, string Json, str
     public string? FullJson { get; init; }
 }
 
-/// <summary>One endpoint on the Fleet page.</summary>
-public sealed record FleetRow(FleetResult Result)
-{
-    public string Name => Result.Endpoint.Name;
-    public string Os => Result.Endpoint.Os;
-    public string Kind => Result.Endpoint.IsSample ? "Sample" : "Reported";
-    public int Applications => Result.Products.Count;
-    public int Vulnerable => Result.VulnerableProducts;
-    public int Cves => Result.Cves;
-    public int PatchesMissing => Result.PatchesMissing;
-    public string Reported => Result.Endpoint.Reported.ToString("yyyy-MM-dd HH:mm");
-}
-
-/// <summary>One CVE across the fleet: how many endpoints have it, and in which products.</summary>
-public sealed record FleetCveRow(string Cve, int Endpoints, string Products);
-
-/// <summary>One answer to "who has this CVE": an endpoint, the product and the version it runs.</summary>
-public sealed record FleetAffectedRow(string Endpoint, string Product, string Version, string Latest, string Cve);
-
 // What makes the app a demo and not only a tool:
 //
 //   The tour            walks through the pages in order, with a line to say at each stop
-//   The Fleet page      many endpoints on the emulated server: "who has CVE-X?"
 //   Copy as code        any recorded SDK call as C#, Python or C++
 //   The sizing sheet    the files, sizes and update schedule for the modules you pick
 //   Watch               the access policy checked again every 20 seconds, so it reacts
@@ -110,6 +90,9 @@ public sealed partial class MainViewModel
         int signature = product.Product.Signature;
         string title = $"{product.Name}: {product.CveCount:N0} CVE{(product.CveCount == 1 ? "" : "s")}";
         string subtitle = $"Installed version {product.Version}  ·  the result of GetProductVulnerability (method 50505) for signature {signature}";
+
+        if (signature == OsPatches.WindowsUpdateAgent)
+            return new CveJsonView(product.Name, "The operating system's updater", OsUpdaterNote, "•  See the OS Patches page for the operating system's patches and CVEs.", null);
 
         string marker = $"\"signature\": {signature}";
         OesisCall? call = Calls.Select(row => row.Call).FirstOrDefault(c => c.Method == 50505 && Mentions(c.RequestJson, marker));
@@ -275,8 +258,6 @@ public sealed partial class MainViewModel
             "Here the endpoint carries the vulnerability databases and works out its own CVEs. The picture shows where the OPSWAT data sits and where the matching happens. Press Run to watch the steps."),
         new("Centralized Detection", "Two ways to find CVEs: on your server",
             "Here the endpoint sends a few kilobytes and your server does the matching from the catalogue. Same answer, a much lighter agent. Press Run to watch it happen."),
-        new("Fleet", "Why a server: questions about every endpoint at once",
-            "With the inventories on your server, 'who has this CVE?' is a lookup, and a newly published CVE is matched against every endpoint without one of them scanning. Pick a CVE from the list on the right."),
         new("Access policy", "Posture deciding access",
             "A VPN client, secure browser or gateway uses the same findings to allow or block. Tick Watch, then turn off the firewall on this device: the decision changes within seconds."),
         new("Console", "Try any method",
@@ -298,152 +279,6 @@ public sealed partial class MainViewModel
         foreach (string name in new[] { nameof(IsTouring), nameof(TourPosition), nameof(TourTitle), nameof(TourSays), nameof(TourHasBack), nameof(TourNextLabel) })
             Changed(name);
     }
-
-    // ---- The Fleet page -----------------------------------------------------------------
-
-    public ObservableCollection<FleetRow> FleetEndpoints { get; } = [];
-    public ObservableCollection<FleetCveRow> FleetCves { get; } = [];
-    public ObservableCollection<FleetAffectedRow> FleetAffected { get; } = [];
-
-    public ICommand MatchFleetCommand => new RelayCommand(() => _ = MatchFleetAsync(addSamples: false));
-    public ICommand AddSampleEndpointsCommand => new RelayCommand(() => _ = MatchFleetAsync(addSamples: true));
-    public ICommand RemoveSampleEndpointsCommand => new RelayCommand(() =>
-    {
-        Fleet.RemoveSamples(FleetFolder);
-        _ = MatchFleetAsync(addSamples: false);
-    });
-
-    /// <summary>Where the emulated server keeps one inventory file per endpoint.</summary>
-    public static string FleetFolder => Path.Combine(PartnerServerFolder, "inventories");
-
-    private List<FleetAffectedRow> _fleetFindings = [];
-    private bool _fleetLoaded, _fleetBusy;
-    public bool FleetIdle => !_fleetBusy;
-
-    private string _fleetSummary = "The server has not matched its inventories yet.";
-    public string FleetSummary { get => _fleetSummary; private set => Set(ref _fleetSummary, value); }
-
-    private string _fleetSearch = "";
-    /// <summary>A CVE id or a product name. The list below shows the endpoints that match.</summary>
-    public string FleetSearch
-    {
-        get => _fleetSearch;
-        set { Set(ref _fleetSearch, value ?? ""); ShowFleetAffected(); }
-    }
-
-    private FleetCveRow? _selectedFleetCve;
-    public FleetCveRow? SelectedFleetCve
-    {
-        get => _selectedFleetCve;
-        set { Set(ref _selectedFleetCve, value); if (value is not null) FleetSearch = value.Cve; }
-    }
-
-    private string _fleetAnswer = "";
-    public string FleetAnswer { get => _fleetAnswer; private set => Set(ref _fleetAnswer, value); }
-
-    /// <summary>
-    /// What the server does when the catalogue changes: match every stored inventory again.
-    /// This device's inventory is refreshed from the last scan first; no endpoint is contacted.
-    /// </summary>
-    public Task MatchFleetAsync(bool addSamples) => _fleetTask = MatchFleetAfterAsync(_fleetTask, addSamples);
-
-    private Task _fleetTask = Task.CompletedTask;
-
-    // One match at a time: a request made while another is running waits for it, then runs.
-    private async Task MatchFleetAfterAsync(Task previous, bool addSamples)
-    {
-        await previous;
-        _fleetBusy = true;
-        Changed(nameof(FleetIdle));
-        FleetSummary = "Matching every inventory against the catalogue…";
-        try
-        {
-            SdkLocation sdk = SdkLocation.Find();
-            ProductRow[] scanned = [.. Products];
-            string osName = DeviceName;
-
-            var timer = Stopwatch.StartNew();
-            (IReadOnlyList<FleetResult> results, int associations) = await Task.Run(() =>
-            {
-                // This device, as it would have reported itself.
-                if (scanned.Length > 0)
-                {
-                    Fleet.Save(FleetFolder, new FleetEndpoint(Environment.MachineName, osName, IsSample: false, DateTime.Now,
-                        new EndpointInventory(CentralizedDetection.OsType, scanned
-                            .Select(p => new InventoryProduct(p.Product.Signature, p.Product.ProductId, p.Name, p.Vendor, p.Version))
-                            .ToArray())));
-                }
-                if (addSamples)
-                    foreach (FleetEndpoint sample in Fleet.SampleEndpoints()) Fleet.Save(FleetFolder, sample);
-
-                IReadOnlyList<FleetEndpoint> endpoints = Fleet.Load(FleetFolder);
-
-                // The catalogue is indexed per operating system; these inventories are all from one.
-                VulnIndex index = CentralizedDetection.LoadVulnerabilityIndex(sdk, CentralizedDetection.OsType)
-                    ?? throw new OesisException("vuln_associations.json was not found. Run the SDK downloader to get OPSWAT-SDK/extract/analog.");
-                LatestVersionIndex? patches = CentralizedDetection.LoadLatestVersions(sdk);
-                return (Fleet.Match(endpoints.Where(e => e.Inventory.OsType == CentralizedDetection.OsType), index, patches), index.Associations);
-            });
-            timer.Stop();
-
-            FleetEndpoints.Clear();
-            foreach (FleetResult result in results) FleetEndpoints.Add(new FleetRow(result));
-
-            _fleetFindings = [.. results.SelectMany(result => result.Products.SelectMany(product => product.Cves.Select(cve =>
-                new FleetAffectedRow(result.Endpoint.Name, product.Product.Name, product.Product.Version, product.LatestVersion, cve))))];
-
-            FleetCves.Clear();
-            foreach (var cve in _fleetFindings.GroupBy(f => f.Cve)
-                         .Select(g => new FleetCveRow(g.Key, g.Select(f => f.Endpoint).Distinct().Count(),
-                                                      string.Join(", ", g.Select(f => f.Product).Distinct().Take(3))))
-                         .OrderByDescending(c => c.Endpoints).ThenByDescending(c => c.Cve).Take(400))
-                FleetCves.Add(cve);
-
-            int distinct = _fleetFindings.Select(f => f.Cve).Distinct().Count();
-            FleetSummary = $"{results.Count} endpoints and {results.Sum(r => r.Products.Count):N0} applications matched against {associations:N0} catalogue " +
-                           $"entries in {timer.Elapsed.TotalSeconds:F1} s: {distinct:N0} distinct CVEs. Endpoints contacted: 0.";
-            _fleetLoaded = true;
-            ShowFleetAffected();
-            Changed(nameof(HasSampleEndpoints));
-        }
-        catch (Exception problem) when (problem is OesisException or IOException or JsonException or OutOfMemoryException)
-        {
-            FleetSummary = $"The fleet could not be matched: {problem.Message}";
-        }
-        finally
-        {
-            _ = Task.Run(ReleaseMemory);
-            _fleetBusy = false;
-            Changed(nameof(FleetIdle));
-        }
-    }
-
-    public bool HasSampleEndpoints => FleetEndpoints.Any(e => e.Result.Endpoint.IsSample);
-
-    private void ShowFleetAffected()
-    {
-        string wanted = FleetSearch.Trim();
-        FleetAffected.Clear();
-        if (wanted == "")
-        {
-            FleetAnswer = "Type a CVE id or a product name, or pick a CVE from the list.";
-            return;
-        }
-
-        FleetAffectedRow[] matches = _fleetFindings
-            .Where(f => f.Cve.Contains(wanted, StringComparison.OrdinalIgnoreCase) || f.Product.Contains(wanted, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(f => f.Endpoint).ThenBy(f => f.Product).ThenByDescending(f => f.Cve)
-            .ToArray();
-        foreach (FleetAffectedRow row in matches.Take(1000)) FleetAffected.Add(row);
-
-        int endpoints = matches.Select(m => m.Endpoint).Distinct().Count();
-        FleetAnswer = matches.Length == 0
-            ? $"No endpoint is affected by \"{wanted}\"."
-            : $"{endpoints} of {FleetEndpoints.Count} endpoints affected: {string.Join(", ", matches.Select(m => m.Endpoint).Distinct())}" +
-              (matches.Length > 1000 ? $". Showing the first 1,000 of {matches.Length:N0} lines." : ".");
-    }
-
-    private string DeviceName => DeviceFacts.FirstOrDefault(f => f.Label.Contains("Operating system", StringComparison.OrdinalIgnoreCase))?.Value ?? "This device";
 
     // ---- Copy a recorded SDK call as code -----------------------------------------------
 

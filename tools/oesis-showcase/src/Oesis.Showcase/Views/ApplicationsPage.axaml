@@ -8,7 +8,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
 
     <StackPanel Grid.Row="0" Margin="0,0,0,16">
-      <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+      <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
       <TextBlock Text="Applications" Classes="title" />
       <TextBlock Text="Installed products and the CVEs found in each. Select one to see its CVEs and the SDK replies for GetProductVulnerability and GetLatestInstaller. Click a column heading to sort."
                  TextWrapping="Wrap"

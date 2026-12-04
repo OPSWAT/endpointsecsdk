@@ -28,6 +28,23 @@ public sealed record DriverPatch(
     string DownloadUrl = "",
     string Sha256 = "");
 
+/// <summary>A CVE in the BIOS, firmware or a driver that this device is still exposed to.</summary>
+public sealed record DriverCve(
+    string Id,
+    string Severity,                       // OPSWAT's rating: critical, important, moderate, low; "" when not rated
+    string Category,                       // the kind of component it was found in
+    string Description,
+    IReadOnlyList<string> FixedByPatches,  // ids of the missing patches that fix it, as DetectDriverFirmwarePatches spells them
+    DateTime? Published);
+
+/// <summary>What the SDK said about BIOS, firmware and driver CVEs on this device.</summary>
+public sealed record DriverVulnerabilityScan(
+    IReadOnlyList<DriverCve> Cves,
+    string Vendor,
+    string MachineType,
+    string Message,     // why there is no list, when there is none; "" otherwise
+    string Json);
+
 /// <summary>Everything the driver and firmware scan found.</summary>
 public sealed record DriverScan(
     BiosInfo? Bios,
@@ -43,9 +60,65 @@ public sealed record DriverScan(
 ///   Method 50900 - LoadDriverFirmwareDatabase   load the catalogue (patch_driver_firmware.dat)
 ///   Method 50901 - CollectDeviceInventory       BIOS, model and every device with its driver
 ///   Method 50902 - DetectDriverFirmwarePatches  match the inventory against the catalogue
+///   Method 50904 - GetDriverFirmwareVulnerabilities  the CVEs still open in the BIOS, firmware and drivers
+///
+/// The two databases share one slot: LoadDriverFirmwareDatabase (50900) takes either
+/// patch_driver_firmware.dat (the patch catalogue) or driv.dat (the CVE database), and loading
+/// one closes the other.
 /// </summary>
 public static class Drivers
 {
+    /// <summary>
+    /// Method 50904 - GetDriverFirmwareVulnerabilities. The CVEs this device is still exposed to
+    /// in its BIOS, firmware and drivers, matched from driv.dat. A CVE the device is already
+    /// current on is not returned, so an empty list means none was found open. The SDK supports
+    /// this for some manufacturers only; for the others it answers with an error, which is
+    /// passed on as the message.
+    /// </summary>
+    public static DriverVulnerabilityScan ScanDriverVulnerabilities(this OesisClient oesis)
+    {
+        if (!OperatingSystem.IsWindows())
+            return new DriverVulnerabilityScan([], "", "", "BIOS, firmware and driver vulnerabilities are available on Windows only.", "");
+
+        // driv.dat is delivered beside patch_driver_firmware.dat.
+        string? patchDatabase = oesis.Sdk.DriverDatabaseFile;
+        string database = patchDatabase is null ? oesis.Sdk.DataFile("driv.dat") : Path.Combine(Path.GetDirectoryName(patchDatabase)!, "driv.dat");
+        if (!File.Exists(database))
+            return new DriverVulnerabilityScan([], "", "", "driv.dat was not found. Run the SDK downloader to get it.", "");
+
+        OesisCall load = oesis.Invoke(50900, "LoadDriverFirmwareDatabase", new JsonObject { ["input_path"] = database });
+        if (!load.Succeeded)
+            return new DriverVulnerabilityScan([], "", "", $"The driver CVE database could not be loaded (code {load.ReturnCode}).", load.ResponseJson);
+
+        OesisCall call = oesis.Invoke(50904, "GetDriverFirmwareVulnerabilities");
+
+        // Loading driv.dat closed the patch catalogue: load it again so updates can still be installed.
+        if (patchDatabase is not null)
+            oesis.Invoke(50900, "LoadDriverFirmwareDatabase", new JsonObject { ["input_path"] = patchDatabase });
+
+        if (!call.Succeeded)
+        {
+            string reason = call.Error?["description"]?.ToString() is { Length: > 0 } text ? text.Replace("Defines an error when ", "") : "no reason given";
+            return new DriverVulnerabilityScan([], "", "",
+                $"The SDK could not report BIOS, firmware and driver CVEs for this device: {reason} (SDK code {call.ReturnCode}).", call.ResponseJson);
+        }
+
+        DriverCve[] cves = (call.Result?["cves"] as JsonArray ?? [])
+            .Where(cve => cve is not null)
+            .Select(cve => new DriverCve(
+                Id: Text(cve!["cve"]),
+                Severity: Text(cve["severity"]),
+                Category: Text(cve["category"]),
+                Description: Text(cve["description"]),
+                FixedByPatches: (cve["fixed_patches"] as JsonArray ?? []).Select(p => Text(p)).Where(p => p != "").ToArray(),
+                Published: long.TryParse(Text(cve["details"]?["published_epoch"]), out long seconds) && seconds > 0
+                    ? DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime : null))
+            .ToArray();
+
+        return new DriverVulnerabilityScan(cves, Text(call.Result?["detected_vendor"]), Text(call.Result?["machine_type"]),
+            cves.Length == 0 ? "No open CVE was found in the BIOS, firmware or drivers." : "", call.ResponseJson);
+    }
+
     public static DriverScan ScanDrivers(this OesisClient oesis)
     {
         if (!OperatingSystem.IsWindows())

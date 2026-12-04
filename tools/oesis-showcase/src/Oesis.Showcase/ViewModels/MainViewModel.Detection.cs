@@ -313,7 +313,9 @@ public sealed partial class MainViewModel
             {
                 foreach (Product product in products)
                 {
-                    found[product.Signature] = oesis.GetVulnerabilities(product.Signature).Cves.Select(c => c.Id).ToArray();
+                    // The OS updater's CVEs are the operating system's: steps 5 and 6 ask for them.
+                    found[product.Signature] = product.Signature == OsPatches.WindowsUpdateAgent
+                        ? [] : oesis.GetVulnerabilities(product.Signature).Cves.Select(c => c.Id).ToArray();
                     all.UnionWith(found[product.Signature]);
                 }
                 return $"{products.Count} GetProductVulnerability calls, {all.Count:N0} distinct CVEs";

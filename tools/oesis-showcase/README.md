@@ -81,15 +81,15 @@ The side bar has Overview and four sections that open and close.
 | Posture | Browsers | Extensions installed in each browser | 2000 |
 | Posture | Location | Country, coordinates and a map of where the device is | 30011 |
 | Posture | Device | Operating system, model, hardware | 1, 30001, 30003, 30006 |
-| Posture | Posture Catalog | The support chart: every product the SDK recognises, its categories, certification, the methods it answers and which of them need Administrator | none: reads the catalogue files |
-| Vulnerability & patch | Applications | Installed products with categories, CVEs, the raw `GetProductVulnerability` and `GetLatestInstaller` replies, patch install, rollback, CSV export | 0, 100, 50505, 50300, 50301, 40000 |
-| Vulnerability & patch | Vulnerabilities | Every CVE that applies to an installed version: installed version, finding and available update side by side, CVSS, EPSS, weakness, dates, fix, references, a link to tri.opswat.com, and "Inspect SDK call" | 50520, 50505 |
-| Vulnerability & patch | BIOS and drivers | BIOS version, installed drivers with the patch available for each, and a button to install an update (Windows) | 50900, 50901, 50902, 50903 |
-| Vulnerability & patch | Endpoint Detection | Finding CVEs on the endpoint, step by step with live SDK calls: a picture of the workflow (endpoint, your server, your database) that animates as it runs, and the files and databases the endpoint needs with their sizes | `ConsumeOfflineVmodDatabase` 50520, `DetectProducts` 0, `GetVersion` 100, `GetProductVulnerability` 50505 |
-| Vulnerability & patch | Centralized Detection | The same result worked out on a server: the endpoint sends a small inventory and an emulated partner server matches it against the catalogue files, consolidates and stores it in a database. Shows each step, the script it corresponds to, the files needed on each side, and a comparison with endpoint detection | endpoint: `DetectProducts` 0, `GetVersion` 100. Server: none, it reads the catalogue files |
-| Vulnerability & patch | Fleet | Many endpoints on the emulated server: which endpoints have a given CVE or product, the CVEs found across all of them, and a button that matches every stored inventory again as a server would when a new catalogue arrives. Six sample endpoints can be added | none: the server reads the catalogue files |
-| Vulnerability & patch | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters. For each: the latest patch's version, release date, download URL and SHA-256, and whether rollback is supported. The catalogue has no download size, so **Check size** asks the vendor's download server | none: reads the catalogue files |
-| Vulnerability & patch | Vulnerability Catalog | Every CVE in the OESIS catalogue (about 120,000), searchable, with details and affected products | none: reads the catalogue files |
+| Catalog | Posture Catalog | The support chart: every product the SDK recognises, its categories, certification, the methods it answers and which of them need Administrator | none: reads the catalogue files |
+| Endpoint detection | Applications | Installed products with categories, CVEs, the raw `GetProductVulnerability` and `GetLatestInstaller` replies, patch install, rollback, CSV export | 0, 100, 50505, 50300, 50301, 40000 |
+| Endpoint detection | Vulnerabilities | Every CVE that applies to an installed version: installed version, finding and available update side by side, CVSS, EPSS, weakness, dates, fix, references, a link to tri.opswat.com, and "Inspect SDK call" | 50520, 50505 |
+| Endpoint detection | BIOS and drivers | BIOS version, installed drivers with the patch available for each, and a button to install an update (Windows) | 50900, 50901, 50902, 50903 |
+| Endpoint detection | OS Patches | The operating system assessed through its own updater: the patches to install with the CVEs each removes, every installed patch, and the OS CVEs with the update that fixes each. The three SDK replies can be opened as raw JSON. The last scan is saved and shown when the page opens | `DetectProducts` 0 (category 12), `GetMissingPatches` 1013, `GetInstalledPatches` 1023, `LoadPatchDatabase` 50302, `ConsumeOfflineVmodDatabase` 50520, `GetProductVulnerability` 50505 |
+| Endpoint detection | Endpoint Detection | Finding CVEs on the endpoint, step by step with live SDK calls: a picture of the workflow (endpoint, your server, your database) that animates as it runs, and the files and databases the endpoint needs with their sizes | `ConsumeOfflineVmodDatabase` 50520, `DetectProducts` 0, `GetVersion` 100, `GetProductVulnerability` 50505 |
+| Centralized detection | Centralized Detection | The same result worked out on a server: the endpoint sends a small inventory and an emulated partner server matches it against the catalogue files, consolidates and stores it in a database. Shows each step, the script it corresponds to, the files needed on each side, and a comparison with endpoint detection | endpoint: `DetectProducts` 0, `GetVersion` 100. Server: none, it reads the catalogue files |
+| Catalog | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters. For each: the latest patch's version, release date, download URL and SHA-256, and whether rollback is supported. The catalogue has no download size, so **Check size** asks the vendor's download server | none: reads the catalogue files |
+| Catalog | Vulnerability Catalog | Every CVE in the OESIS catalogue (about 120,000), searchable, with details and affected products | none: reads the catalogue files |
 | Removal | AppRemover | The installed applications the SDK can uninstall silently, with an Uninstall action | 40000 |
 | Developer | Console | Choose a category (Core, Posture, VAPM, AppRemover, Device, Advanced), a method and an application; run it; read the reply. Lists every method in the SDK documentation, with a link to each method's documentation | any |
 | Developer | Build | The SDK engine build for Windows, macOS and Linux, the analog and compliance data dates, the licence expiry, and when updates were last checked for, in local time or GMT | 2 |
@@ -192,8 +192,8 @@ src/
     CentralizedDetection.cs  Server-side CVE matching from the catalogue files, no SDK call
     CentralizedOsDetection.cs  Server-side operating-system CVEs: Windows updates, macOS versions, Linux packages
     OsPatches.cs         Operating-system patches and CVEs on the endpoint
+    OsScan.cs            One scan of the operating system: missing and installed patches, and its CVEs
     SdkFiles.cs          Which SDK files each module needs, engine against data
-    Fleet.cs             Many endpoints on a server: store inventories, match them all, sample endpoints
     PatchCatalog.cs      Reads the latest patch per product: version, date, URL, SHA-256
     CveCatalog.cs        Reads the catalogue's CVE file
     Methods.cs           Every SDK method, read from the SDK documentation and grouped by module
@@ -286,8 +286,7 @@ A check is one line, for example `{ "id": "inventory.applications", "min": 1 }`.
 
 ## Giving a demo
 
-- **Tour.** The **Tour** button in the top bar walks through eleven stops in the order a demo tells the story: the score, why it is what it is, the SDK call behind a finding, what can be patched, the two detection modes, the fleet, access decisions, the Console and what you would ship. Each stop opens its page, selects something worth showing and gives a line to say. The stops are `BuildTour` in `ViewModels/MainViewModel.Showcase.cs`; edit them to tell your own story.
-- **Fleet.** Run Centralized Detection, then open Fleet and choose **Add sample endpoints**. Pick a CVE on the right to see which endpoints have it. **Match the fleet again** is what a server does when a new catalogue arrives: no endpoint is contacted.
+- **Tour.** The **Tour** button in the top bar walks through ten stops in the order a demo tells the story: the score, why it is what it is, the SDK call behind a finding, what can be patched, the two detection modes, access decisions, the Console and what you would ship. Each stop opens its page, selects something worth showing and gives a line to say. The stops are `BuildTour` in `ViewModels/MainViewModel.Showcase.cs`; edit them to tell your own story.
 - **Access policy that reacts.** Tick **Watch** on the Access policy page. The security products are asked again every 20 seconds, so turning off the firewall or real-time protection changes a decision while you talk.
 - **Copy as code.** Select any call in the SDK inspector and copy it as C#, Python or C++.
 - **Sizing sheet.** On the Build page, tick the modules a partner needs and choose **Copy sizing sheet** for the files, sizes and update schedule as text.

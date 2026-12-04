@@ -202,16 +202,6 @@ internal static class StressTest
             await Do("Build: sizing a deployment", () => { app.SizePosture = !app.SizePosture; app.SizeAppRemover = !app.SizeAppRemover; });
         }
 
-        // Fleet: add the samples, match again, search.
-        await Do("Fleet: opening", () => app.SelectedPage = "Fleet", 500);
-        _doing = "Fleet: adding sample endpoints and matching";
-        await app.MatchFleetAsync(addSamples: true);
-        foreach (FleetCveRow cve in app.FleetCves.Take(15).ToArray())
-            await Do($"Fleet: who has {cve.Cve}", () => app.SelectedFleetCve = cve, 120);
-        await Type("Fleet", text => app.FleetSearch = text, "firefox");
-        _doing = "Fleet: matching again";
-        await app.MatchFleetAsync(addSamples: false);
-
         // Both detection runs, moving around while each one works.
         foreach (var (name, run) in new (string, Func<Task>)[]
                  {
@@ -224,7 +214,7 @@ internal static class StressTest
             Task running = run();
             while (!running.IsCompleted)
             {
-                foreach (string page in new[] { "Applications", "Vulnerabilities", name, "Fleet", "Overview", name })
+                foreach (string page in new[] { "Applications", "Vulnerabilities", name, "Overview", name })
                 {
                     if (running.IsCompleted) break;
                     await Do($"{name} is running: opening {page}", () => app.SelectedPage = page, 700);

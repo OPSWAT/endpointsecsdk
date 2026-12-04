@@ -298,6 +298,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 8. BIOS, installed drivers, and the updates available for this model (Windows only).
         Say("Reading the BIOS and drivers…");
         DriverScan drivers = oesis.ScanDrivers();
+        DriverVulnerabilityScan driverCves = oesis.ScanDriverVulnerabilities();
+        Ui(() => ShowDriverVulnerabilities(driverCves));
         Ui(() =>
         {
             BiosFacts.Clear();
@@ -324,7 +326,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Say($"Checking {row.Name}…", (i + 1.0) / rows.Count);
 
             string version = oesis.GetVersion(signature);
-            ProductVulnerabilities found = oesis.GetVulnerabilities(signature);
+            // The operating system's updater is not asked here: its CVEs are the operating system's,
+            // and the OS Patches page asks for them, after loading the OS databases.
+            ProductVulnerabilities found = signature == OsPatches.WindowsUpdateAgent
+                ? new ProductVulnerabilities([], OsUpdaterNote)
+                : oesis.GetVulnerabilities(signature);
             LatestInstaller? installer = oesis.GetLatestInstaller(signature, out string installerJson);
 
             Ui(() =>
@@ -355,6 +361,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>Shown in place of a GetProductVulnerability reply for the operating system's updater.</summary>
+    public const string OsUpdaterNote =
+        "GetProductVulnerability is not called for the Windows Update Agent on this page.\n\n" +
+        "Its CVEs are the operating system's. The OS Patches page asks for them, with this product's\n" +
+        "signature, after loading the operating-system databases.";
+
     /// <summary>Raised on the UI thread each time a scan ends.</summary>
     public event Action? ScanFinished;
 
@@ -363,15 +375,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 // The pages, grouped the way the SDK is sold: posture (the Compliance module), VAPM
     // (vulnerability and patch management), and the tools a developer integrating the SDK uses.
     public string[] TopPages { get; } = ["Overview"];
-    public string[] PosturePages { get; } = ["Compliance", "Access policy", "Browsers", "Location", "Device", "Posture Catalog"];
-    public string[] VapmPages { get; } = ["Applications", "Vulnerabilities", "Endpoint Detection", "Centralized Detection", "Fleet", "BIOS and drivers", "Patch Catalog", "Vulnerability Catalog"];
+    public string[] PosturePages { get; } = ["Compliance", "Access policy", "Browsers", "Location", "Device"];
+    // Endpoint detection: how it works, then what it finds on this device.
+    public string[] EndpointPages { get; } = ["Endpoint Detection", "Applications", "Vulnerabilities", "OS Patches", "BIOS and drivers"];
+    public string[] CentralPages { get; } = ["Centralized Detection"];
+    // The catalogs: what OESIS knows, whatever is on this device.
+    public string[] CatalogPages { get; } = ["Posture Catalog", "Patch Catalog", "Vulnerability Catalog"];
     public string[] AppRemoverPages { get; } = ["AppRemover"];
     public string[] DeveloperPages { get; } = ["Console", "Build", "Logs"];
 
     /// <summary>The section the selected page belongs to, for the breadcrumb.</summary>
     public string SelectedGroup =>
         PosturePages.Contains(SelectedPage) ? "Posture" :
-        VapmPages.Contains(SelectedPage) ? "Vulnerability & patch" :
+        EndpointPages.Contains(SelectedPage) ? "Endpoint detection" :
+        CentralPages.Contains(SelectedPage) ? "Centralized detection" :
+        CatalogPages.Contains(SelectedPage) ? "Catalog" :
         AppRemoverPages.Contains(SelectedPage) ? "Removal" :
         DeveloperPages.Contains(SelectedPage) ? "Developer" : "Workspace";
 
@@ -391,14 +409,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // The sections of the side bar start minimized; click a heading to open or close it.
-    private bool _postureExpanded, _vapmExpanded, _appRemoverExpanded, _developerExpanded;
+    private bool _postureExpanded, _endpointExpanded, _centralExpanded, _catalogExpanded, _appRemoverExpanded, _developerExpanded;
     public bool PostureExpanded { get => _postureExpanded; set => Set(ref _postureExpanded, value); }
-    public bool VapmExpanded { get => _vapmExpanded; set => Set(ref _vapmExpanded, value); }
+    public bool EndpointExpanded { get => _endpointExpanded; set => Set(ref _endpointExpanded, value); }
+    public bool CentralExpanded { get => _centralExpanded; set => Set(ref _centralExpanded, value); }
+    public bool CatalogExpanded { get => _catalogExpanded; set => Set(ref _catalogExpanded, value); }
     public bool AppRemoverExpanded { get => _appRemoverExpanded; set => Set(ref _appRemoverExpanded, value); }
     public bool DeveloperExpanded { get => _developerExpanded; set => Set(ref _developerExpanded, value); }
 
     /// <summary>Every page, in the order of the side bar.</summary>
-    public string[] Pages => [.. TopPages, .. PosturePages, .. VapmPages, .. AppRemoverPages, .. DeveloperPages];
+    public string[] Pages => [.. TopPages, .. PosturePages, .. EndpointPages, .. CentralPages, .. CatalogPages, .. AppRemoverPages, .. DeveloperPages];
 
     private string _selectedPage = "Overview";
     public string SelectedPage
@@ -409,13 +429,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Set(ref _selectedPage, value ?? _selectedPage);
             if (_selectedPage == "Logs") RefreshLog();
             if (_selectedPage == "Vulnerability Catalog") _ = LoadCveCatalogAsync();
-            if (_selectedPage == "Fleet" && !_fleetLoaded) _ = MatchFleetAsync(addSamples: false);
+            if (_selectedPage == "OS Patches") _ = OpenOsPageAsync();
 
             Changed(nameof(SelectedGroup)); Changed(nameof(Breadcrumb));
 
             // Open the section the page is in.
             if (PosturePages.Contains(_selectedPage)) PostureExpanded = true;
-            if (VapmPages.Contains(_selectedPage)) VapmExpanded = true;
+            if (EndpointPages.Contains(_selectedPage)) EndpointExpanded = true;
+            if (CentralPages.Contains(_selectedPage)) CentralExpanded = true;
+            if (CatalogPages.Contains(_selectedPage)) CatalogExpanded = true;
             if (AppRemoverPages.Contains(_selectedPage)) AppRemoverExpanded = true;
             if (DeveloperPages.Contains(_selectedPage)) DeveloperExpanded = true;
         }
@@ -1270,8 +1292,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AccessChecks.Clear();
         foreach (CheckResult check in checks) AccessChecks.Add(new CheckRow(check));
         AccessDecisions.Clear();
-        foreach (ProtectedResource resource in policy.Resources)
-            AccessDecisions.Add(new DecisionRow(AccessPolicy.Decide(resource, checks)));
+        for (int i = 0; i < policy.Resources.Count; i++)
+        {
+            AccessDecision decision = AccessPolicy.Decide(policy.Resources[i], checks);
+            AccessDecisions.Add(new DecisionRow(decision));
+
+            // The same decision beside the resource's tick boxes in the editor, with how the
+            // device does on every check, so the effect of a tick can be seen before making it.
+            PolicyResourceRow row = PolicyResources[i]; // the policy was built from these rows, in this order
+            row.Decision = decision;
+            foreach (RequirementToggle toggle in row.Requirements)
+                toggle.Check = checks.FirstOrDefault(check => check.Id == toggle.Id);
+        }
         PolicyStatus = "";
     }
 

@@ -1,0 +1,142 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.OsPatchesPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*">
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Classes="primary" Content="Scan the operating system" VerticalAlignment="Bottom"
+              Command="{Binding ScanOperatingSystemCommand}" IsEnabled="{Binding CanScanOs}" />
+      <StackPanel>
+        <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
+        <TextBlock Text="OS Patches" Classes="title" />
+        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
+                   Text="The operating system's own patches and vulnerabilities. The SDK assesses the OS through its updater (Windows Update Agent, or the software updater on macOS and Linux): GetMissingPatches (1013) and GetInstalledPatches (1023), then GetProductVulnerability (50505) with the updater's signature for the CVEs and the update that fixes each. The code is Oesis.Core/OsScan.cs." />
+        <TextBlock Text="{Binding OsScanStatus}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" Margin="0,4,16,0" />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- What was assessed, through which updater, and the three totals -->
+    <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,12">
+      <Border Classes="card" Padding="18,12" Margin="0,0,10,0">
+        <StackPanel Spacing="2">
+          <TextBlock Text="OPERATING SYSTEM" Classes="label" />
+          <TextBlock Text="{Binding SystemName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SystemVersion}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="18,12" Margin="0,0,10,0">
+        <StackPanel Spacing="2">
+          <TextBlock Text="UPDATER THE SDK ASKS" Classes="label" />
+          <TextBlock Text="{Binding SystemAgent}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SystemAgentDetail}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="18,12" Margin="0,0,10,0">
+        <StackPanel Spacing="2">
+          <TextBlock Text="MISSING PATCHES" Classes="label" />
+          <TextBlock Text="{Binding SystemMissingCount}" Classes="number" Foreground="{x:Static app:Palette.Warning}" />
+          <Button Content="GetMissingPatches reply" Tag="missing" Click="ShowReply" Background="Transparent" Padding="0" Cursor="Hand" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="18,12" Margin="0,0,10,0">
+        <StackPanel Spacing="2">
+          <TextBlock Text="INSTALLED PATCHES" Classes="label" />
+          <TextBlock Text="{Binding SystemInstalledCount}" Classes="number" Foreground="{x:Static app:Palette.Good}" />
+          <Button Content="GetInstalledPatches reply" Tag="installed" Click="ShowReply" Background="Transparent" Padding="0" Cursor="Hand" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="18,12">
+        <StackPanel Spacing="2">
+          <TextBlock Text="OS VULNERABILITIES" Classes="label" />
+          <TextBlock Text="{Binding SystemCveCount}" Classes="number" Foreground="{x:Static app:Palette.Bad}" />
+          <Button Content="GetProductVulnerability reply" Tag="vulnerabilities" Click="ShowReply" Background="Transparent" Padding="0" Cursor="Hand" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <TabControl>
+
+        <!-- A patch and the CVEs it removes -->
+        <TabItem Header="Patches and their CVEs" FontSize="14">
+          <Grid ColumnDefinitions="5*,12,6*">
+            <DockPanel Grid.Column="0">
+              <TextBlock DockPanel.Dock="Top" Text="{Binding SystemPatchHeading}" Classes="muted" Margin="10,2,10,6" TextWrapping="Wrap" />
+              <DataGrid ItemsSource="{Binding SystemPatches}" SelectedItem="{Binding SelectedSystemPatch}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="120" />
+                  <DataGridTextColumn Header="CVES" Binding="{Binding CveCount}" x:DataType="vm:SystemPatchRow" Width="75" />
+                  <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemPatchRow" Width="100" />
+                  <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:SystemPatchRow" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+
+            <!-- The CVEs the selected patch removes -->
+            <DockPanel Grid.Column="2" IsVisible="{Binding HasSelectedSystemPatch}">
+              <StackPanel DockPanel.Dock="Top" Margin="10,2,10,6" DataContext="{Binding SelectedSystemPatch}" x:DataType="vm:SystemPatchRow">
+                <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Title}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Classes="label" Margin="0,8,0,0">
+                  <Run Text="CVES THIS PATCH REMOVES: " /><Run Text="{Binding CveCount}" />
+                </TextBlock>
+              </StackPanel>
+              <DataGrid ItemsSource="{Binding SelectedSystemPatch.Cves}">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="CVE" SortMemberPath="Id" Width="175">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:SystemCveRow">
+                        <HyperlinkButton Content="{Binding Id}" NavigateUri="{Binding TriUrl}" Padding="12,0" VerticalAlignment="Center"
+                                         ToolTip.Tip="Open this CVE on tri.opswat.com" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemCveRow" Width="110" />
+                  <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="70" />
+                  <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:SystemCveRow" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Grid>
+        </TabItem>
+
+        <!-- Everything the updater says is installed -->
+        <TabItem Header="Installed patches" FontSize="14">
+          <DataGrid ItemsSource="{Binding SystemInstalled}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="130" />
+              <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" x:DataType="vm:SystemPatchRow" Width="170" />
+              <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemPatchRow" Width="110" />
+              <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:SystemPatchRow" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </TabItem>
+
+        <!-- Every CVE of the operating system, with the update that fixes it -->
+        <TabItem Header="OS vulnerabilities" FontSize="14">
+          <DataGrid ItemsSource="{Binding SystemCves}">
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="CVE" SortMemberPath="Id" Width="175">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate x:DataType="vm:SystemCveRow">
+                    <HyperlinkButton Content="{Binding Id}" NavigateUri="{Binding TriUrl}" Padding="12,0" VerticalAlignment="Center"
+                                     ToolTip.Tip="Open this CVE on tri.opswat.com" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemCveRow" Width="110" />
+              <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="70" />
+              <DataGridTextColumn Header="FIXED BY" Binding="{Binding FixedBy}" x:DataType="vm:SystemCveRow" Width="130" />
+              <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="vm:SystemCveRow" Width="115" />
+              <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:SystemCveRow" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </TabItem>
+      </TabControl>
+    </Border>
+  </Grid>
+</UserControl>

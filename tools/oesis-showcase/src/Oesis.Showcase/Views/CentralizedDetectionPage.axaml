@@ -12,17 +12,17 @@
       <Button DockPanel.Dock="Right" Classes="primary" Content="Run centralized detection" VerticalAlignment="Bottom"
               Command="{Binding RunCentralDetectionCommand}" IsEnabled="{Binding !IsDetecting}" />
       <StackPanel>
-        <TextBlock Text="VULNERABILITY &amp; PATCH" Classes="eyebrow" />
+        <TextBlock Text="CENTRALIZED DETECTION" Classes="eyebrow" />
         <TextBlock Text="Centralized Detection" Classes="title" />
-        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap"
-                   Text="Your server needs only an inventory of each endpoint: its applications and versions, and its operating system and updates. Here the SDK collects it with a light scan, but that scan is optional: the inventory can be data you already have. Your server runs scripts that match both against the OESIS catalogue, then stores the CVEs and missing patches in your database. Run it to watch each step; the server here is emulated inside this app. The code is Oesis.Core/CentralizedDetection.cs." />
+        <TextBlock Classes="muted" Margin="0,4,16,0" TextWrapping="Wrap" Height="46"
+                   Text="Your server needs only an inventory of each endpoint: applications, versions, and the operating system's updates. The SDK collects it here, but that scan is optional: it can be data you already have. Your server matches it against the OESIS catalogue and stores the result. The server is emulated in this app. The code is Oesis.Core/CentralizedDetection.cs." />
       </StackPanel>
     </DockPanel>
 
     <!-- The picture of this mode. The part that is working is animated during a run. -->
     <Border Grid.Row="1" Classes="card" Padding="18,16,18,10" Margin="0,0,0,12">
       <StackPanel Spacing="8">
-        <app:WorkflowDiagram Height="132" Mode="Centralized" Stage="{Binding CentralStage}" Facts="{Binding WorkflowFacts}" />
+        <app:WorkflowDiagram Height="172" Mode="Centralized" Stage="{Binding CentralStage}" Facts="{Binding WorkflowFacts}" />
       </StackPanel>
     </Border>
 

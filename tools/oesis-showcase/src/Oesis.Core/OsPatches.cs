@@ -142,7 +142,7 @@ public static partial class OsPatches
 
     // The fix for a CVE is in "details.resolution": text such as "Install KB5094126 to fix this
     // vulnerability", and sometimes a list of patches with a kb_id.
-    private static string[] KbsThatFix(JsonNode cve)
+    internal static string[] KbsThatFix(JsonNode cve)
     {
         var kbs = new SortedSet<string>();
         foreach (JsonNode? resolution in cve["details"]?["resolution"] as JsonArray ?? [])
