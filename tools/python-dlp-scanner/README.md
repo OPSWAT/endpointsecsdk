@@ -1,16 +1,24 @@
-# Python DLP Scanner — hello world
+# Python DLP Scanner
 
-The simplest possible example of the **OESIS Endpoint-DLP** feature: scan **one
-file** for **sensitive data** — Social Security numbers, credit-card numbers,
-IBANs, and ~2,000 other detectors.
+Samples for the **OESIS Endpoint-DLP** feature — detecting **sensitive data**
+(Social Security numbers, credit-card numbers, IBANs, and ~2,000 other
+detectors) — in Python, cross-platform, via the engine's `ctypes` C ABI.
 
-It calls the DLP engine (`libwadlpscan.dll`) directly through its C ABI with
-`ctypes`, so it doubles as a minimal reference for embedding DLP into your own
-tooling. The engine is loaded from the `sdk/` subfolder — no configuration.
+Two samples share one engine (staged into `sdk/`):
+
+- **`dlp_scan.py`** — the hello world: scan **one file** and print what fired.
+- **`dlp_proxy.py`** — a local **gateway that intercepts Claude API requests**,
+  scans the chat text and any attached files, and **blocks** ones containing
+  sensitive data before they reach Claude. See *Intercepting Claude requests*
+  below.
+
+`dlp_scan.py` calls the DLP engine (`libwadlpscan`) directly, so it doubles as a
+minimal reference for embedding DLP into your own tooling. The engine is loaded
+from the `sdk/` subfolder — no configuration.
 
 > Want confidence-floor tuning, folder/batch scanning, text scanning, or raw
-> JSON output? Those belong in the more advanced **configuration** sample; this
-> one stays deliberately small.
+> JSON output? Those belong in a more advanced **configuration** sample; the
+> hello world stays deliberately small.
 
 ## What it does
 
@@ -119,6 +127,59 @@ order/build/room numbers, not PII):
 | `besprechungsnotizen_de.txt` | Text, German |
 | `notas_reunion_es.txt` | Text, Spanish |
 | `kaigi_memo_ja.txt` | Text, Japanese |
+
+## Intercepting Claude requests (`dlp_proxy.py`)
+
+`dlp_proxy.py` is a second, more complete sample: a local **gateway for the
+Anthropic (Claude) Messages API**. Every request — the chat text *and* any
+attached files (images, PDFs, …) — is scanned with the DLP engine, and sensitive
+requests are **blocked** with a human-readable message.
+
+By default it runs in **check-only mode: no API key is required and nothing is
+sent to Claude.** It just returns a verdict — `403` for sensitive requests, a
+`clean` result otherwise — which makes it easy to test. Standard library only,
+same on Windows/macOS/Linux.
+
+```bash
+python dlp_proxy.py                    # listens on 127.0.0.1:8787 (check-only)
+```
+
+Then send it a request — **no key, no `--forward` needed**:
+
+```bash
+curl http://127.0.0.1:8787/v1/messages -H "content-type: application/json" \
+     -d '{"model":"claude-sonnet-4-5","max_tokens":64,
+          "messages":[{"role":"user","content":"my SSN is 412-34-5678"}]}'
+```
+
+A blocked request comes back as `403` in the Anthropic error shape, so SDKs
+surface the reason:
+
+```json
+{ "type": "error",
+  "error": { "type": "dlp_blocked",
+             "message": "OESIS DLP blocked this request before it reached Claude.\n\n  - chat text: SSN, us-social-security-number\n\nRemove the sensitive data and try again." } }
+```
+
+A clean request returns `200` with `{"status":"clean", ...}` and is not sent
+anywhere.
+
+### Forwarding to the real Claude API
+
+Add `--forward` to actually proxy clean traffic to `api.anthropic.com` (blocked
+requests are still stopped). In this mode the caller supplies its own key, which
+the proxy relays:
+
+```bash
+python dlp_proxy.py --forward
+export ANTHROPIC_BASE_URL=http://127.0.0.1:8787     # macOS/Linux
+set    ANTHROPIC_BASE_URL=http://127.0.0.1:8787     # Windows
+# now run any Anthropic-SDK client normally
+```
+
+Notes: only `POST /v1/messages` is inspected; scanning is **fail-open** (a scan
+error lets the request through rather than breaking your call); and the same
+confidence floor (80) as `dlp_scan.py` applies.
 
 ## How it works
 

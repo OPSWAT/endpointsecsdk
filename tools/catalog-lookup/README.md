@@ -314,6 +314,24 @@ python catalog-counts.py
 > Reads the large `cves.json` (~188 MB) and `vuln_system_associations.json` (~670 MB); the CVE
 > section takes a minute or two and a few GB of RAM.
 
+### `patch-tuesday-check.py [--month YYYY-Mon] [--json PATH] [--detail]` — is a Patch Tuesday in the catalog?
+Pulls the month's KBs and CVEs from Microsoft's public MSRC CVRF API (no key) and checks every KB
+against `kb_info.json` (supersedence, build, KB→CVE) and `patch_system_aggregation_v2.json` (the
+release data the OS patch scan offers). Each KB is **Covered**, **Patch entry but no CVE mapping**,
+or **Missing**, and each gap is compared with the previous month: `standing`, `REGRESSION`, or `no
+equivalent last month`. It also lists the month's Windows cumulatives (build, what they replace, CVEs
+mapped, whether they are the newest in their chain), flags any Windows section whose build table
+lacks the month's cumulative or shares its table with another section, and counts how many of the
+month's CVEs are mapped anywhere, grouping the rest by product. It ends with a summary to paste into
+Teams.
+```
+python patch-tuesday-check.py                    # latest Patch Tuesday on or before today
+python patch-tuesday-check.py --month 2026-Oct
+python patch-tuesday-check.py --detail --json oct.json
+```
+> Run the SDK downloader first. Microsoft revises a month for days afterwards, so the CVE totals
+> drift; a cumulative that maps all but one CVE usually means a CVE added after the catalog was built.
+
 ## Data sources
 | File | Used for |
 |---|---|
