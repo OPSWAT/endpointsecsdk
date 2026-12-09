@@ -1,0 +1,127 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Oesis.Core"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.DriversPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
+      <TextBlock Text="BIOS and drivers" Classes="title" />
+      <TextBlock Text="The BIOS version, every installed driver, and the updates the manufacturer has released for this model. Select an update to install it. Also the CVEs still open in the BIOS, firmware and drivers, where the SDK supports the manufacturer. Methods 50900 to 50904."
+                 Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- BIOS: from method 50901 -->
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="{Binding !!BiosFacts.Count}">
+      <ItemsControl ItemsSource="{Binding BiosFacts}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:Fact">
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding Label}" Classes="muted" />
+              <TextBlock Text="{Binding Value}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
+    <!-- Updates: "up to date", or the reason there is nothing to offer -->
+    <Border Grid.Row="2" Classes="card" Margin="0,0,0,12" IsVisible="{Binding HasDriverMessage}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="AVAILABLE UPDATES" Classes="label" />
+        <TextBlock Text="{Binding DriverMessage}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="3" Classes="card" Padding="8" Margin="0,0,0,12" MaxHeight="300" IsVisible="{Binding HasDriverPatches}">
+     <DockPanel>
+      <!-- Apply the selected update: ask first, then download, verify the SHA-256 and call method 50903 -->
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="12,10,12,6">
+        <Button Classes="primary" Content="Install selected update" Command="{Binding AskDriverInstallCommand}">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="HasSelectedDriverPatch" />
+              <Binding Path="!DriverConfirming" />
+              <Binding Path="!IsBusy" />
+            </MultiBinding>
+          </Button.IsVisible>
+        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding DriverConfirming}">
+          <TextBlock Text="{Binding DriverInstallQuestion}" VerticalAlignment="Center" />
+          <Button Classes="primary" Content="Yes, install" Command="{Binding ConfirmDriverInstallCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelDriverInstallCommand}" CornerRadius="8" />
+        </StackPanel>
+        <TextBlock Text="{Binding DriverInstallStatus}" Classes="muted" VerticalAlignment="Center" />
+      </StackPanel>
+      <DataGrid ItemsSource="{Binding DriverPatches}" SelectedItem="{Binding SelectedDriverPatch}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="AVAILABLE UPDATE" Binding="{Binding Title}" x:DataType="vm:DriverRow" Width="*" />
+          <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DriverRow" Width="200" />
+          <DataGridTextColumn Header="INSTALLED → AVAILABLE" Binding="{Binding Versions}" x:DataType="vm:DriverRow" Width="240" />
+          <DataGridTemplateColumn Header="SEVERITY" SortMemberPath="Severity" Width="110">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:DriverRow">
+                <TextBlock Text="{Binding Severity}" Foreground="{Binding SeverityBrush}" VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="RESTART" Binding="{Binding Reboot}" x:DataType="vm:DriverRow" Width="130" />
+        </DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </Border>
+
+    <!-- Open CVEs in the BIOS, firmware and drivers: method 50904, matched from driv.dat -->
+    <Border Grid.Row="4" Classes="card" Margin="0,0,0,12" Padding="8" MaxHeight="260">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="12,8,12,6">
+          <TextBlock Text="{Binding DriverCveHeading}" Classes="label" />
+          <TextBlock Text="{Binding DriverCveMessage}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding DriverCveCoverage}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding DriverCves}" IsVisible="{Binding HasDriverCves}">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="CVE" SortMemberPath="Id" Width="175">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:DriverCveRow">
+                  <HyperlinkButton Content="{Binding Id}" NavigateUri="{Binding TriUrl}" Padding="12,0" VerticalAlignment="Center"
+                                   ToolTip.Tip="Open this CVE on tri.opswat.com" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:DriverCveRow" Width="110" />
+            <DataGridTextColumn Header="COMPONENT" Binding="{Binding Category}" x:DataType="vm:DriverCveRow" Width="150" />
+            <DataGridTextColumn Header="FIXED BY" Binding="{Binding FixedBy}" x:DataType="vm:DriverCveRow" Width="220" />
+            <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="vm:DriverCveRow" Width="115" />
+            <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:DriverCveRow" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+
+    <!-- Installed drivers: from method 50901 -->
+    <Border Grid.Row="5" Classes="card" Padding="8">
+      <Grid RowDefinitions="Auto,*">
+        <TextBlock Text="{Binding InstalledDriversHeading}" Classes="heading" Margin="12,8,0,6" />
+        <DataGrid Grid.Row="1" ItemsSource="{Binding InstalledDrivers}">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="DEVICE" Binding="{Binding Device}" x:DataType="core:InstalledDriver" Width="*" />
+            <DataGridTextColumn Header="CLASS" Binding="{Binding Class}" x:DataType="core:InstalledDriver" Width="140" />
+            <DataGridTextColumn Header="PROVIDER" Binding="{Binding Provider}" x:DataType="core:InstalledDriver" Width="170" />
+            <DataGridTextColumn Header="DRIVER VERSION" Binding="{Binding Version}" x:DataType="core:InstalledDriver" Width="160" />
+            <DataGridTextColumn Header="PATCH AVAILABLE" Binding="{Binding PatchAvailable}" x:DataType="core:InstalledDriver" Width="160" />
+            <DataGridTextColumn Header="DATE" Binding="{Binding Date}" x:DataType="core:InstalledDriver" Width="110" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

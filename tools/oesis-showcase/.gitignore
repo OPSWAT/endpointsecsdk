@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+# Never commit licence material or SDK binaries.
+license.cfg
+pass_key.txt
+download_token.txt
+dist/

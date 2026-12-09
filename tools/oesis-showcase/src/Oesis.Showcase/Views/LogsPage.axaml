@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.LogsPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="DEVELOPER" Classes="eyebrow" />
+      <TextBlock Text="Logs" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="The app log has every SDK call with its request and reply, plus SDK updates and scans; the licence and pass key are never written to it. It is always on. The SDK debug log (v4Debug) is the engine's own trace, encrypted for OPSWAT support; it is off unless you tick the box, because it slows scans. Both are kept to about 10 MB." />
+    </StackPanel>
+
+    <DockPanel Grid.Row="1" Margin="0,0,0,12">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <Button Content="Open folder" Command="{Binding OpenLogFolderCommand}" CornerRadius="8" />
+        <Button Classes="primary" Content="Refresh" Command="{Binding RefreshLogCommand}" />
+      </StackPanel>
+      <StackPanel>
+        <SelectableTextBlock Text="{Binding LogFile}" Classes="code" Foreground="{x:Static app:Palette.Accent}" />
+        <TextBlock Text="{Binding LogSize}" Classes="muted" />
+        <TextBlock Text="{Binding SdkDebugNote}" Foreground="{x:Static app:Palette.Accent}" />
+      </StackPanel>
+    </DockPanel>
+
+    <DockPanel Grid.Row="2" Margin="0,0,0,12">
+      <ListBox DockPanel.Dock="Left" Classes="segments" ItemsSource="{Binding LogSources}" SelectedItem="{Binding LogSource}" Margin="0,0,12,0">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+      </ListBox>
+      <CheckBox DockPanel.Dock="Right" Content="SDK debug logging" IsChecked="{Binding SdkDebugLogging}" Margin="16,0,0,0"
+                ToolTip.Tip="Off by default. Turn it on when OPSWAT support asks for the log; it makes scans slower. On Windows a change applies at once (the SDK is restarted); on macOS and Linux it applies the next time the app starts." />
+      <TextBox Text="{Binding LogSearch}" Watermark="Search the app log: show only the lines that contain this text" CornerRadius="8" />
+    </DockPanel>
+
+    <TextBox Grid.Row="3" Classes="code" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" />
+  </Grid>
+</UserControl>

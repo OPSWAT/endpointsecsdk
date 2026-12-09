@@ -1,0 +1,181 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.OverviewPage"
+             x:DataType="vm:MainViewModel">
+
+  <ScrollViewer>
+    <StackPanel Spacing="16" Margin="0,0,12,0">
+
+      <!-- The device: name, operating system, and the scan that is on screen -->
+      <Border CornerRadius="14" BorderBrush="{x:Static app:Palette.Border}" BorderThickness="1"
+              Background="{x:Static app:Palette.Hero}" ClipToBounds="True" MinHeight="196">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Margin="32,26,16,26" VerticalAlignment="Center" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Image Source="/Assets/icons/laptop.png" Width="16" Height="16" />
+              <TextBlock Text="{Binding EndpointLabel}" Classes="eyebrow" Margin="0" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding DeviceTitle}" FontSize="40" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding DeviceSubtitle}" FontSize="14" />
+            <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,12,0,0">
+              <Button Classes="primary" Content="Scan again" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+              <TextBlock Text="{Binding DataAsOf}" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+          <!-- Decoration only: it is not a picture of this device. Hidden when the window is narrow. -->
+          <Image x:Name="Artwork" Grid.Column="1" Source="/Assets/endpoint-laptop.png" Height="196" Margin="0,0,24,0"
+                 VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+            <!-- Fade the picture's edges into the panel behind it -->
+            <Image.OpacityMask>
+              <RadialGradientBrush Center="52%,50%" GradientOrigin="52%,50%" RadiusX="52%" RadiusY="62%">
+                <GradientStop Offset="0.62" Color="#FF000000" />
+                <GradientStop Offset="1" Color="#00000000" />
+              </RadialGradientBrush>
+            </Image.OpacityMask>
+          </Image>
+        </Grid>
+      </Border>
+
+      <Grid ColumnDefinitions="5*,9*" ColumnSpacing="16">
+
+        <!-- Security score (method 111) and what lowered it -->
+        <Border Grid.Column="0" Classes="card" Padding="24,20">
+          <StackPanel Spacing="12">
+            <DockPanel>
+              <Image DockPanel.Dock="Right" Source="/Assets/icons/shield-check.png" Width="17" Height="17" />
+              <TextBlock Text="Security score" FontSize="17" FontWeight="SemiBold" />
+            </DockPanel>
+
+            <!-- Shown instead of the score when the SDK could not produce one -->
+            <TextBlock Text="{Binding ScoreProblem}" IsVisible="{Binding !HasScore}" TextWrapping="Wrap"
+                       Foreground="{x:Static app:Palette.Warning}" />
+
+            <StackPanel Spacing="12" IsVisible="{Binding HasScore}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding ScoreTotal}" FontSize="48" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                <TextBlock Classes="muted" FontSize="16" VerticalAlignment="Bottom" Margin="0,0,10,9">
+                  <Run Text="/ " /><Run Text="{Binding ScoreMaximum}" />
+                </TextBlock>
+                <Border BorderBrush="{Binding ScoreBrush}" BorderThickness="1" CornerRadius="6" Padding="9,3"
+                        VerticalAlignment="Bottom" Margin="0,0,0,9">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="6" Height="6" Fill="{Binding ScoreBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ScoreStatus}" Foreground="{Binding ScoreBrush}" FontSize="12.5" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Points earned, then one part per category that lost points -->
+              <app:SegmentBar Segments="{Binding ScoreSegments}" Height="6" />
+
+              <!-- Each deduction opens the page that holds its evidence -->
+              <ItemsControl ItemsSource="{Binding Deductions}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ScoreRow">
+                    <Button Classes="chip" Margin="0,0,10,0" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenEvidenceCommand}"
+                            ToolTip.Tip="Open the evidence for this deduction">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="7" Height="7" CornerRadius="2" Background="{Binding DeductionBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding DeductionText}" FontSize="12.5" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="No points lost in any category." Classes="muted" IsVisible="{Binding HasNoDeductions}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Totals from the application scan -->
+        <Border Grid.Column="1" Classes="card" Padding="24,20">
+          <StackPanel Spacing="14">
+            <DockPanel>
+              <Image DockPanel.Dock="Right" Source="/Assets/icons/laptop.png" Width="17" Height="17" />
+              <TextBlock Text="Device inventory" FontSize="17" FontWeight="SemiBold" />
+            </DockPanel>
+            <UniformGrid Columns="4">
+              <StackPanel Spacing="4">
+                <Image Source="/Assets/icons/blocks.png" Width="17" Height="17" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding ProductCount}" FontSize="34" FontWeight="SemiBold" />
+                <TextBlock Text="Recognized apps" Classes="muted" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <Image Source="/Assets/icons/shield-alert.png" Width="17" Height="17" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding VulnerableCount}" FontSize="34" FontWeight="SemiBold" />
+                <TextBlock Text="Apps with CVEs" Classes="muted" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <Image Source="/Assets/icons/scan-line.png" Width="17" Height="17" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding CveCount}" FontSize="34" FontWeight="SemiBold" />
+                <TextBlock Text="Known CVEs" Classes="muted" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <Image Source="/Assets/icons/package-check.png" Width="17" Height="17" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding UpdateCount}" FontSize="34" FontWeight="SemiBold" />
+                <TextBlock Text="Available updates" Classes="muted" />
+              </StackPanel>
+            </UniformGrid>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- One row per category of the score. Each row opens its evidence. -->
+      <Border Classes="card" Padding="0" IsVisible="{Binding HasScore}">
+        <StackPanel>
+          <DockPanel Margin="22,16,18,14">
+            <ListBox DockPanel.Dock="Right" Classes="segments" ItemsSource="{Binding ControlFilters}" SelectedItem="{Binding ControlFilter}">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+            </ListBox>
+            <TextBlock Text="Security controls" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </DockPanel>
+
+          <ItemsControl ItemsSource="{Binding VisibleControls}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ScoreRow">
+                <Border BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0">
+                  <Button Classes="row" CommandParameter="{Binding}"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenEvidenceCommand}"
+                          ToolTip.Tip="Open the evidence for this control">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                      <Border Width="36" Height="36" CornerRadius="9" Background="{x:Static app:Palette.SurfaceRaised}" Margin="0,0,14,0">
+                        <Image Source="{Binding Icon}" Width="17" Height="17" />
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Finding}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center" Margin="12,0">
+                        <TextBlock Text="{Binding ScoreText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <ProgressBar Minimum="0" Maximum="{Binding MaxScore}" Value="{Binding Score}" Width="46" MinWidth="46" Height="3"
+                                     Foreground="{Binding Brush}" Background="{x:Static app:Palette.SurfaceRaised}" />
+                      </StackPanel>
+                      <Image Grid.Column="3" Source="/Assets/icons/chevron-right.png" Width="14" Height="14" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

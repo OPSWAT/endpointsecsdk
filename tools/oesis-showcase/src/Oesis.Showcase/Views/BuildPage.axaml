@@ -1,0 +1,117 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Oesis.Core"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.BuildPage"
+             x:DataType="vm:MainViewModel">
+
+  <ScrollViewer>
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,0,14,0">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="DEVELOPER" Classes="eyebrow" />
+      <TextBlock Text="Build" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="Which build of the SDK engine and which data are on this machine. The engine is the code (libwaapi); the analog and compliance data are what it knows about products, CVEs and patches, and are published daily. Below: the files a deployment ships, by module, and how often each is published." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="primary" Content="Check for updates now" VerticalAlignment="Center"
+                Command="{Binding UpdateSdkCommand}" IsEnabled="{Binding !IsBusy}" />
+        <CheckBox DockPanel.Dock="Right" Content="Use local time" IsChecked="{Binding BuildUseLocalTime}"
+                  VerticalAlignment="Center" Margin="0,0,24,0" ToolTip.Tip="Untick to show every time in GMT" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="LAST CHECKED FOR UPDATES" Classes="label" />
+          <TextBlock Text="{Binding BuildLastChecked}" Classes="number" />
+          <TextBlock Text="{Binding BuildTimeZone}" Classes="muted" />
+          <TextBlock Text="{Binding LicenseNote}" Classes="muted" />
+          <!-- The automatic check: at startup and every hour, a HEAD request for analog.zip -->
+          <TextBlock Text="{Binding UpdateCheckStatus}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding BuildComponents}" Height="250">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="COMPONENT" Binding="{Binding Name}" x:DataType="core:BuildComponent" Width="*" />
+          <DataGridTextColumn Header="BUILD" Binding="{Binding Build}" x:DataType="core:BuildComponent" Width="190" />
+          <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="core:BuildComponent" Width="160" />
+          <DataGridTextColumn Header="DOWNLOADED" Binding="{Binding Downloaded}" x:DataType="core:BuildComponent" Width="160" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- The files of a deployment: which module needs which, and how often each is published -->
+    <StackPanel Grid.Row="3" Margin="0,14,0,10" Spacing="8">
+      <TextBlock Text="FILES TO DEPLOY ON THIS PLATFORM" Classes="eyebrow" Margin="0" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Ship only the files of the modules you use. Engine files are the SDK's code: OPSWAT releases them about every 2 weeks. Data files are what the engine knows (libwaresource and the .dat databases): OPSWAT publishes them about every 4 hours, and a deployment should fetch them at least daily. Vulnerability and Patch are separate. Patch needs only patch.dat. Vulnerability ranges from the compact database (v2mod-vuln-oft.dat) to the full one (v2mod.dat) with the Windows operating-system data (wuov2.dat)." />
+      <!-- The two totals asked for most: all the libraries, and the least that runs the SDK -->
+      <Border Classes="card" Padding="16,12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding CurrentBuild}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{x:Static app:Palette.Accent}" />
+          <TextBlock Text="{Binding RunSdkTotals}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding RunSdkParts}" Classes="muted" TextWrapping="Wrap" />
+          <!-- Size a deployment: tick the modules you use -->
+          <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Copy sizing sheet" Click="CopySizingSheet" CornerRadius="8" Margin="12,0,0,0"
+                    ToolTip.Tip="Copies the files, sizes and update schedule for the ticked modules as text" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <TextBlock Text="Size a deployment:" Classes="muted" VerticalAlignment="Center" />
+              <CheckBox Content="Posture" IsChecked="{Binding SizePosture}" />
+              <CheckBox Content="Patch" IsChecked="{Binding SizePatch}" />
+              <CheckBox Content="AppRemover" IsChecked="{Binding SizeAppRemover}" />
+              <ComboBox ItemsSource="{Binding VulnerabilitySizes}" SelectedItem="{Binding SizeVulnerability}" Width="430" CornerRadius="8"
+                        ToolTip.Tip="Vulnerability comes in three sizes, by which database you ship" />
+            </StackPanel>
+          </DockPanel>
+          <TextBlock Text="{Binding SizingTotal}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <ItemsControl ItemsSource="{Binding ModuleSizes}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ModuleSize">
+            <Border Classes="card" Padding="16,12" Margin="0,0,10,0">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Module}" Classes="label" />
+                <TextBlock Text="{Binding Total}" Classes="number" />
+                <TextBlock Classes="muted" TextWrapping="Wrap">
+                  <Run Text="{Binding Engine}" /><Run Text=" engine, every 2 weeks" />
+                </TextBlock>
+                <TextBlock Foreground="{x:Static app:Palette.Warning}" TextWrapping="Wrap">
+                  <Run Text="{Binding Data}" /><Run Text=" data, every 4 hours" />
+                </TextBlock>
+                <TextBlock Text="{Binding Files}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Note}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <Border Grid.Row="4" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding DeploymentFiles}" Height="560">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="FILE" Binding="{Binding Name}" x:DataType="vm:DeploymentFileRow" Width="185" />
+          <DataGridTextColumn Header="SIZE" Binding="{Binding Size}" x:DataType="vm:DeploymentFileRow" Width="80" SortMemberPath="Bytes" />
+          <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DeploymentFileRow" Width="125" />
+          <DataGridTextColumn Header="VERSION (BUILD)" Binding="{Binding Version}" x:DataType="vm:DeploymentFileRow" Width="205" />
+          <DataGridTextColumn Header="RELEASED" Binding="{Binding Released}" x:DataType="vm:DeploymentFileRow" Width="140" />
+          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="105" />
+          <DataGridTextColumn Header="VULNERABILITY" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="155" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="90" />
+          <DataGridTextColumn Header="REMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="110" />
+          <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" MinWidth="160" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+  </Grid>
+  </ScrollViewer>
+</UserControl>

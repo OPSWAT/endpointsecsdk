@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Oesis.Core"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.BrowsersPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="Browsers" Classes="title" />
+      <TextBlock Text="Extensions installed in each browser on this device. Method 2000."
+                 Classes="muted" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding Extensions}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="BROWSER" Binding="{Binding Browser}" x:DataType="core:BrowserExtension" Width="190" />
+          <DataGridTextColumn Header="EXTENSION" Binding="{Binding Name}" x:DataType="core:BrowserExtension" Width="270" />
+          <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="core:BrowserExtension" Width="120" />
+          <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="core:BrowserExtension" Width="*" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+  </Grid>
+</UserControl>

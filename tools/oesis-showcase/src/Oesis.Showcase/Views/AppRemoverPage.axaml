@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.AppRemoverPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,14">
+      <TextBlock Text="REMOVAL" Classes="eyebrow" />
+      <TextBlock Text="AppRemover" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="Uninstall a product silently, without the vendor's uninstaller windows. The list is the applications installed on this device and whether the SDK can remove each. Method 40000; support comes from the support chart." />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" Padding="20,14">
+      <UniformGrid Columns="2">
+        <StackPanel>
+          <TextBlock Text="{Binding RemovableCount}" Classes="number" />
+          <TextBlock Text="installed applications AppRemover can remove" Classes="muted" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Text="{Binding ProductCount}" Classes="number" />
+          <TextBlock Text="applications recognised on this device" Classes="muted" />
+        </StackPanel>
+      </UniformGrid>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding RemovalRows}" SelectedItem="{Binding SelectedRemoval}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" x:DataType="vm:RemovalRow" Width="*" />
+          <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" x:DataType="vm:RemovalRow" Width="190" />
+          <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" x:DataType="vm:RemovalRow" Width="150" />
+          <DataGridTemplateColumn Header="APPREMOVER" SortMemberPath="Support" Width="140">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:RemovalRow">
+                <TextBlock Text="{Binding Support}" Foreground="{Binding SupportBrush}" VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- The selected application, and the uninstall: ask first, then call method 40000 -->
+    <!-- Close the details: clears the selection -->
+    <Button Grid.Row="3" ZIndex="1" Command="{Binding CloseDetailsCommand}" IsVisible="{Binding HasSelectedRemoval}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,10,0" Padding="6" Background="Transparent"
+            ToolTip.Tip="Close the details" AutomationProperties.Name="Close the details">
+      <Image Source="/Assets/icons/x.png" Width="14" Height="14" />
+    </Button>
+    <Border Grid.Row="3" Classes="card" Margin="0,12,0,0" IsVisible="{Binding HasSelectedRemoval}">
+      <StackPanel Spacing="10">
+        <StackPanel DataContext="{Binding SelectedRemoval}" x:DataType="vm:RemovalRow">
+          <TextBlock Text="{Binding Name}" Classes="heading" />
+          <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Button Classes="primary" Content="Uninstall" Command="{Binding AskRemovalCommand}">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="SelectedRemoval.CanRemove" FallbackValue="False" />
+                <Binding Path="!RemovalConfirming" />
+                <Binding Path="!IsBusy" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding RemovalConfirming}">
+            <TextBlock Text="{Binding RemovalQuestion}" VerticalAlignment="Center" />
+            <Button Classes="primary" Content="Yes, uninstall" Command="{Binding ConfirmRemovalCommand}" />
+            <Button Content="Cancel" Command="{Binding CancelRemovalCommand}" CornerRadius="8" />
+          </StackPanel>
+          <TextBlock Text="{Binding RemovalStatus}" Classes="muted" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

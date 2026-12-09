@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.CompliancePage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,*">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="POSTURE" Classes="eyebrow" />
+      <TextBlock Text="Compliance" Classes="title" />
+      <TextBlock Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap"
+                 Text="The SDK supplies the evidence; the app maps it to the controls of a framework. This is a starter mapping of what can be observed on an endpoint, as evidence toward an assessment." />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="14" Margin="0,0,12,0">
+
+        <!-- Framework controls -->
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding ComplianceSummary}" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ComplianceTitle}" Classes="heading" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding ComplianceControls}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ControlRow">
+                  <Grid ColumnDefinitions="64,*,80" Margin="0,7">
+                    <TextBlock Grid.Column="0" Text="{Binding Id}" Classes="code" Foreground="{Binding Brush}" Margin="0,2,0,0" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="{Binding Title}" FontWeight="Medium" />
+                      <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Evidence}" FontSize="12.5" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Result}" Foreground="{Binding Brush}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- The product checks behind the controls: methods 1000, 1001, 1002, 1004, 1007, 1009 -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding PostureSummary}" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock Text="Security product checks" Classes="heading" />
+            </DockPanel>
+            <TextBlock Text="Each antimalware, firewall and encryption product is asked about its own state. Methods 1000, 1001, 1002, 1004, 1007 and 1009."
+                       Classes="muted" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="130,190,*,170,50" Margin="0,6,0,0">
+              <TextBlock Grid.Column="0" Text="AREA" Classes="label" />
+              <TextBlock Grid.Column="1" Text="PRODUCT" Classes="label" />
+              <TextBlock Grid.Column="2" Text="RULE" Classes="label" />
+              <TextBlock Grid.Column="3" Text="FOUND" Classes="label" />
+              <TextBlock Grid.Column="4" Text="RESULT" Classes="label" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding PostureChecks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PostureRow">
+                  <Grid ColumnDefinitions="130,190,*,170,50" Margin="0,5">
+                    <TextBlock Grid.Column="0" Text="{Binding Area}" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Product}" FontWeight="Medium" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="2" Text="{Binding Rule}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding Detail}" Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding Result}" Foreground="{Binding Brush}" FontWeight="SemiBold" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

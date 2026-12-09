@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>oesis</AssemblyName>
+    <RootNamespace>Oesis.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Oesis.Core\Oesis.Core.csproj" />
+  </ItemGroup>
+</Project>

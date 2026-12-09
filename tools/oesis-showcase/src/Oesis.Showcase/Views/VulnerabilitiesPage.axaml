@@ -1,0 +1,195 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.VulnerabilitiesPage"
+             x:DataType="vm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,14">
+      <!-- Tri is OPSWAT's public vulnerability intelligence site -->
+      <HyperlinkButton DockPanel.Dock="Right" Content="Open Tri (tri.opswat.com)" NavigateUri="https://tri.opswat.com"
+                       VerticalAlignment="Bottom" Padding="0" Margin="16,0,0,0"
+                       ToolTip.Tip="OPSWAT's vulnerability intelligence site. Select a CVE below for a link straight to its page there." />
+      <StackPanel>
+        <TextBlock Text="ENDPOINT DETECTION" Classes="eyebrow" />
+        <TextBlock Text="Vulnerabilities" Classes="title" />
+        <TextBlock Text="Inspect the findings behind this endpoint's vulnerability score. Every CVE here applies to an installed version. Method 50505, from the offline data file v2mod.dat."
+                   Classes="muted" Margin="0,4,0,0" TextWrapping="Wrap" />
+      </StackPanel>
+    </DockPanel>
+
+    <UniformGrid Grid.Row="1" Columns="6" Margin="0,0,0,12">
+      <Border Classes="card" Padding="20,14" Margin="0,0,12,0">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Known CVEs" Classes="muted" />
+          <TextBlock Text="{Binding CveCount}" Classes="number" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="20,14" Margin="0,0,12,0">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Affected applications" Classes="muted" />
+          <TextBlock Text="{Binding VulnerableCount}" Classes="number" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="20,14">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Critical findings" Classes="muted" />
+          <TextBlock Text="{Binding CriticalCount}" Classes="number" />
+        </StackPanel>
+      </Border>
+      <!-- From the catalogue, not this device: how many CVE mappings OESIS has. A mapping ties a CVE
+           to a third-party application or patch, or to an operating system or its patch. -->
+      <Border Classes="card" Padding="20,14" Margin="12,0,0,0" ToolTip.Tip="Third-party and system-level mappings in the catalogue, added together. Not limited to this device.">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Total mappings" Classes="muted" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding TotalMappingCount}" Classes="number" Foreground="{x:Static app:Palette.Accent}" />
+          <TextBlock Text="{Binding TotalMappingDetail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="20,14" Margin="12,0,0,0" ToolTip.Tip="{Binding ThirdPartyMappingTip}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Third-party mappings" Classes="muted" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ThirdPartyMappingCount}" Classes="number" Foreground="{x:Static app:Palette.Accent}" />
+          <TextBlock Text="{Binding ThirdPartyMappingDetail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="20,14" Margin="12,0,0,0" ToolTip.Tip="{Binding SystemMappingTip}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="System mappings" Classes="muted" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding SystemMappingCount}" Classes="number" Foreground="{x:Static app:Palette.Accent}" />
+          <TextBlock Text="{Binding SystemMappingDetail}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <DataGrid ItemsSource="{Binding AllCves}" SelectedItem="{Binding SelectedCve}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="FINDING" Binding="{Binding Id}" x:DataType="vm:CveRow" Width="150" FontWeight="SemiBold" />
+          <DataGridTemplateColumn Header="SEVERITY" SortMemberPath="SeverityRank" Width="115">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CveRow">
+                <TextBlock Text="{Binding Severity}" Foreground="{Binding SeverityBrush}" VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="CVSS" Binding="{Binding CvssScore}" x:DataType="vm:CveRow" Width="85" />
+          <DataGridTextColumn Header="EPSS" Binding="{Binding Epss}" x:DataType="vm:CveRow" Width="80" />
+          <DataGridTextColumn Header="APPLICATION" Binding="{Binding ProductName}" x:DataType="vm:CveRow" Width="180" />
+          <DataGridTextColumn Header="INSTALLED" Binding="{Binding InstalledVersion}" x:DataType="vm:CveRow" Width="120" />
+          <DataGridTemplateColumn Header="STATE" SortMemberPath="State" Width="150">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CveRow">
+                <TextBlock Text="{Binding State}" Foreground="{x:Static app:Palette.Warning}" VerticalAlignment="Center" Margin="12,0" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:CveRow" Width="*" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <!-- The selected finding: installed version -> finding -> update, then everything the SDK says about it -->
+    <!-- Close the details: clears the selection -->
+    <Button Grid.Row="3" ZIndex="1" Command="{Binding CloseDetailsCommand}" IsVisible="{Binding HasSelectedCve}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,10,0" Padding="6" Background="Transparent"
+            ToolTip.Tip="Close the details" AutomationProperties.Name="Close the details">
+      <Image Source="/Assets/icons/x.png" Width="14" Height="14" />
+    </Button>
+    <Border Grid.Row="3" Classes="card" Padding="0" Margin="0,12,0,0" Height="330" IsVisible="{Binding HasSelectedCve}">
+      <ScrollViewer>
+        <StackPanel>
+          <DockPanel Margin="22,16,46,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+              <HyperlinkButton Content="More information on Tri" NavigateUri="{Binding SelectedCve.TriUrl}" VerticalAlignment="Center" Padding="4,0" />
+              <Button Classes="ghost" Command="{Binding InspectCveCommand}" CommandParameter="{Binding SelectedCve}"
+                      ToolTip.Tip="Open the SDK inspector on the call that reported this finding">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="/Assets/icons/square-terminal.png" Width="15" Height="15" />
+                  <TextBlock Text="Inspect SDK call" FontSize="12.5" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <TextBlock Text="{Binding SelectedCve.FindingHeading}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+
+          <Border BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0" Padding="22,16">
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="18">
+              <Border Grid.Column="0" BorderBrush="{x:Static app:Palette.Accent}" BorderThickness="2,0,0,0" Padding="12,0,0,0">
+                <StackPanel Spacing="5">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Image Source="/Assets/icons/laptop.png" Width="14" Height="14" />
+                    <TextBlock Text="Installed on device" Classes="muted" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding SelectedCve.InstalledText}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding DeviceTitle}" Classes="muted" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" BorderBrush="{x:Static app:Palette.Bad}" BorderThickness="2,0,0,0" Padding="12,0,0,0">
+                <StackPanel Spacing="5">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Image Source="/Assets/icons/scan-line.png" Width="14" Height="14" />
+                    <TextBlock Text="Matched finding" Classes="muted" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding SelectedCve.Id}" FontSize="20" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted">
+                    <Run Text="{Binding SelectedCve.Severity}" /><Run Text="  ·  GetProductVulnerability  ·  50505" />
+                  </TextBlock>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" BorderBrush="{x:Static app:Palette.Good}" BorderThickness="2,0,0,0" Padding="12,0,0,0">
+                <StackPanel Spacing="5">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Image Source="/Assets/icons/package-check.png" Width="14" Height="14" />
+                    <TextBlock Text="Available update" Classes="muted" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding SelectedCve.UpdateText}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <Button Classes="chip" Padding="0" Command="{Binding ViewCatalogEntryCommand}" CommandParameter="{Binding SelectedCve}">
+                    <TextBlock Text="View catalog entry  →" Foreground="{x:Static app:Palette.Accent}" FontSize="12.5" />
+                  </Button>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <Border BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0" Padding="22,16">
+            <StackPanel Spacing="12">
+              <TextBlock Text="{Binding SelectedCve.Description}" TextWrapping="Wrap" />
+
+              <Grid ColumnDefinitions="130,*,130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="CVSS 3" Classes="muted" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedCve.Cvss}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="EPSS" Classes="muted" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding SelectedCve.EpssDetail}" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Weakness" Classes="muted" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedCve.Cwe}" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="Fixed in" Classes="muted" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding SelectedCve.FixedIn}" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Published" Classes="muted" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedCve.Published}" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="Last modified" Classes="muted" />
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding SelectedCve.Modified}" />
+              </Grid>
+
+              <StackPanel Spacing="2">
+                <TextBlock Text="REFERENCES" Classes="label" />
+                <ItemsControl ItemsSource="{Binding SelectedCve.References}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:Uri">
+                      <HyperlinkButton Content="{Binding}" NavigateUri="{Binding}" Padding="0" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

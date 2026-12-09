@@ -1,0 +1,218 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Oesis.Showcase"
+        xmlns:vm="using:Oesis.Showcase.ViewModels"
+        xmlns:views="using:Oesis.Showcase.Views"
+        x:Class="Oesis.Showcase.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="OESIS Explorer"
+        Icon="/Assets/app.ico"
+        Width="1512" Height="920" MinWidth="1100" MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        Background="{x:Static app:Palette.Background}">
+
+  <Window.Resources>
+    <!-- One entry of the side bar: its icon and its name -->
+    <DataTemplate x:Key="NavItem" x:DataType="x:String">
+      <StackPanel Orientation="Horizontal" Spacing="11">
+        <Image Source="{Binding Converter={x:Static app:Icons.PageIcon}}" Width="16" Height="16" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding}" VerticalAlignment="Center" FontSize="13.5" />
+      </StackPanel>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid ColumnDefinitions="244,*,Auto" RowDefinitions="Auto,*,Auto">
+
+    <!-- Side bar: brand, navigation, scan actions, OPSWAT wordmark -->
+    <Border Grid.Column="0" Grid.RowSpan="3" Background="{x:Static app:Palette.Background}"
+            BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="18,20,14,16">
+          <Image Source="/Assets/app-icon.png" Width="40" Height="40" AutomationProperties.AccessibilityView="Raw" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="OESIS" FontSize="18" FontWeight="Bold" />
+            <TextBlock Text="Explorer" Classes="muted" FontSize="11.5" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- OPSWAT wordmark, at its own proportions -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0" Padding="18,14">
+          <Image Source="/Assets/opswat-wordmark.png" Height="13" HorizontalAlignment="Left" Stretch="Uniform"
+                 AutomationProperties.Name="OPSWAT" />
+        </Border>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,14" Spacing="8">
+          <!-- Scan, and beside it Help: what the app is, its pages, integration ideas and prompts for Claude -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Button Classes="primary" Content="Scan again" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Grid.Column="1" Classes="ghost" Content="Help" Click="ShowHelp" HorizontalContentAlignment="Center" MinWidth="62"
+                    ToolTip.Tip="What this tool is, what each page shows, ideas for your own product, and prompts for Claude" />
+          </Grid>
+          <Button Classes="ghost" Content="Update SDK and data" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Command="{Binding UpdateSdkCommand}" IsEnabled="{Binding !IsBusy}"
+                  ToolTip.Tip="Download the latest SDK and analog.zip, then scan again. This can be over 1 GB." />
+        </StackPanel>
+
+        <!-- Navigation: Overview, then sections that open and close.
+             Each list shows the selection only when the page is one of its own. -->
+        <ScrollViewer Margin="10,0,10,12">
+          <StackPanel>
+            <ListBox Classes="nav" ItemsSource="{Binding TopPages}" SelectedItem="{Binding SelectedPage}"
+                     ItemTemplate="{StaticResource NavItem}" />
+
+            <Expander Classes="nav" IsExpanded="{Binding PostureExpanded}">
+              <Expander.Header>
+                <TextBlock Text="POSTURE" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding PosturePages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+            <!-- Endpoint detection: how it works, then its results (applications, CVEs, OS patches, drivers) -->
+            <Expander Classes="nav" IsExpanded="{Binding EndpointExpanded}">
+              <Expander.Header>
+                <TextBlock Text="ENDPOINT DETECTION" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding EndpointPages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+            <Expander Classes="nav" IsExpanded="{Binding CentralExpanded}">
+              <Expander.Header>
+                <TextBlock Text="CENTRALIZED DETECTION" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding CentralPages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+            <Expander Classes="nav" IsExpanded="{Binding CatalogExpanded}">
+              <Expander.Header>
+                <TextBlock Text="CATALOG" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding CatalogPages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+            <Expander Classes="nav" IsExpanded="{Binding AppRemoverExpanded}">
+              <Expander.Header>
+                <TextBlock Text="REMOVAL" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding AppRemoverPages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+            <Expander Classes="nav" IsExpanded="{Binding DeveloperExpanded}">
+              <Expander.Header>
+                <TextBlock Text="DEVELOPER" Classes="label" LetterSpacing="0.5" FontSize="10" />
+              </Expander.Header>
+              <ListBox Classes="nav" ItemsSource="{Binding DeveloperPages}" SelectedItem="{Binding SelectedPage}"
+                       ItemTemplate="{StaticResource NavItem}" />
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Top bar: where you are, page search, and the SDK inspector switch -->
+    <Border Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="0" BorderBrush="{x:Static app:Palette.Border}"
+            BorderThickness="0,0,0,1" Padding="26,10,18,10">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="ghost" Command="{Binding ToggleCallsCommand}" Margin="14,0,0,0"
+                ToolTip.Tip="Show or hide the SDK calls behind what is on screen">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Image Source="/Assets/icons/square-terminal.png" Width="15" Height="15" />
+            <TextBlock Text="SDK inspector" FontSize="12.5" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+        <Button DockPanel.Dock="Right" Classes="ghost" Command="{Binding StartTourCommand}" Margin="14,0,0,0"
+                ToolTip.Tip="Walk through the app page by page, with what to say at each stop">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Image Source="/Assets/icons/play.png" Width="15" Height="15" />
+            <TextBlock Text="Tour" FontSize="12.5" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+        <AutoCompleteBox x:Name="PageSearch" DockPanel.Dock="Right" Width="250" FilterMode="Contains"
+                         ItemsSource="{Binding Pages}" SelectedItem="{Binding SearchedPage}"
+                         Watermark="Search pages   Ctrl+K" CornerRadius="8"
+                         AutomationProperties.Name="Search pages" />
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Image Source="/Assets/icons/panels-top-left.png" Width="15" Height="15" />
+          <TextBlock Text="{Binding Breadcrumb}" Classes="muted" VerticalAlignment="Center" />
+          <TextBlock Text="/" Classes="muted" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SelectedPage}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="1" Grid.Row="1" Margin="30,24,30,16">
+      <!-- A problem with the SDK or the licence, shown above every page -->
+      <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,16" Padding="16,12" IsVisible="{Binding HasProblem}"
+              BorderBrush="{x:Static app:Palette.Bad}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="THE SDK IS NOT RUNNING CORRECTLY" Classes="label" Foreground="{x:Static app:Palette.Bad}" />
+          <SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- The guided tour: where we are, what to say here, and the way on -->
+      <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,12,0,0" Padding="18,12" IsVisible="{Binding IsTouring}"
+              BorderBrush="{x:Static app:Palette.Accent}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+            <Button Content="Back" Command="{Binding TourBackCommand}" IsEnabled="{Binding TourHasBack}" CornerRadius="8" />
+            <Button Classes="primary" Content="{Binding TourNextLabel}" Command="{Binding TourNextCommand}" />
+            <Button Content="End tour" Command="{Binding EndTourCommand}" CornerRadius="8" />
+          </StackPanel>
+          <StackPanel Spacing="3">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="{Binding TourPosition}" Classes="eyebrow" Margin="0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding TourTitle}" FontWeight="SemiBold" FontSize="15" />
+            </StackPanel>
+            <TextBlock Text="{Binding TourSays}" TextWrapping="Wrap" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- The selected page -->
+      <Panel>
+        <views:OverviewPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Overview}" />
+        <views:CompliancePage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Compliance}" />
+        <views:AccessPolicyPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Access policy'}" />
+        <views:ApplicationsPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Applications}" />
+        <views:VulnerabilitiesPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Vulnerabilities}" />
+        <views:OsPatchesPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='OS Patches'}" />
+        <views:EndpointDetectionPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Endpoint Detection'}" />
+        <views:CentralizedDetectionPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Centralized Detection'}" />
+        <views:BrowsersPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Browsers}" />
+        <views:DriversPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='BIOS and drivers'}" />
+        <views:LocationPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Location}" />
+        <views:DevicePage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Device}" />
+        <views:VapmCatalogPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Patch Catalog'}" />
+        <views:VulnerabilityCatalogPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Vulnerability Catalog'}" />
+        <views:PostureCatalogPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Posture Catalog'}" />
+        <views:BuildPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Build}" />
+        <views:AppRemoverPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=AppRemover}" />
+        <views:LogsPage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Logs}" />
+        <views:ConsolePage IsVisible="{Binding SelectedPage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Console}" />
+      </Panel>
+    </DockPanel>
+
+    <!-- The SDK inspector: every call the app has made. Hiding it only hides it; calls are still recorded. -->
+    <views:CallsPanel Grid.Column="2" Grid.Row="1" Width="430" IsVisible="{Binding ShowCalls}" />
+
+    <!-- Status bar: what the app is doing, scan progress, and which scan is on screen -->
+    <Border Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="2" BorderBrush="{x:Static app:Palette.Border}"
+            BorderThickness="0,1,0,0" Padding="26,8,18,8">
+      <DockPanel>
+        <Border DockPanel.Dock="Right" BorderBrush="{x:Static app:Palette.Border}" BorderThickness="1" CornerRadius="6"
+                Padding="10,3" VerticalAlignment="Center"
+                ToolTip.Tip="The scan that the pages are showing. The app opens with the saved scan and replaces it when a new scan is complete.">
+          <TextBlock Text="{Binding DataAsOf}" FontSize="12" />
+        </Border>
+        <ProgressBar DockPanel.Dock="Right" Width="180" Height="4" Margin="0,0,16,0" VerticalAlignment="Center"
+                     Minimum="0" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding IsBusy}"
+                     Foreground="{x:Static app:Palette.Accent}" />
+        <StackPanel Orientation="Horizontal" Spacing="9">
+          <Ellipse Width="7" Height="7" Fill="{x:Static app:Palette.Good}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Status}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

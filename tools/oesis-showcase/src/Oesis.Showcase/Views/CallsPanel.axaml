@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Oesis.Showcase"
+             xmlns:vm="using:Oesis.Showcase.ViewModels"
+             x:Class="Oesis.Showcase.Views.CallsPanel"
+             x:DataType="vm:MainViewModel">
+
+  <!-- The SDK inspector: every call the app makes to the SDK, newest first. Select one to see
+       the JSON that was sent, the JSON that came back, and the source file that sent it. -->
+  <Border Background="{x:Static app:Palette.Surface}"
+          BorderBrush="{x:Static app:Palette.Border}" BorderThickness="1,0,0,0">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <DockPanel Grid.Row="0" Margin="18,18,12,12">
+        <Button DockPanel.Dock="Right" Command="{Binding ToggleCallsCommand}" Background="Transparent" Padding="6"
+                VerticalAlignment="Top" ToolTip.Tip="Close the SDK inspector" AutomationProperties.Name="Close the SDK inspector">
+          <Image Source="/Assets/icons/x.png" Width="16" Height="16" />
+        </Button>
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Image Source="/Assets/icons/square-terminal.png" Width="17" Height="17" />
+            <TextBlock Text="SDK inspector" FontSize="17" FontWeight="SemiBold" />
+          </StackPanel>
+          <TextBlock Classes="muted">
+            <Run Text="Recorded calls  ·  " /><Run Text="{Binding DataAsOf}" />
+          </TextBlock>
+        </StackPanel>
+      </DockPanel>
+
+      <Border Grid.Row="1" BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0">
+        <ListBox ItemsSource="{Binding Calls}" SelectedItem="{Binding SelectedCall}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CallRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="4,2">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding MethodLabel}" Classes="code" FontSize="11" Foreground="{Binding Brush}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Timing}" Classes="code" FontSize="11"
+                           Foreground="{x:Static app:Palette.Muted}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <!-- The selected call: where it was made, then its request or response -->
+      <Border Grid.Row="2" BorderBrush="{x:Static app:Palette.Border}" BorderThickness="0,1,0,0"
+              Padding="16,12,16,14" IsVisible="{Binding HasSelectedCall}">
+        <Grid RowDefinitions="Auto,Auto,280">
+          <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,8">
+            <TextBlock Text="{Binding SelectedCall.ResultText}" Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SelectedCall.Source}" Classes="code" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ListBox Grid.Row="1" Classes="segments" ItemsSource="{Binding InspectorTabs}" SelectedItem="{Binding InspectorTab}" Margin="0,0,0,8">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+          </ListBox>
+          <DockPanel Grid.Row="2">
+            <!-- The same call as code a developer can paste -->
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+              <TextBlock x:Name="Copied" Text="Copy as" Classes="muted" VerticalAlignment="Center" />
+              <Button Content="C#" Tag="C#" Click="CopyAsCode" CornerRadius="8" />
+              <Button Content="Python" Tag="Python" Click="CopyAsCode" CornerRadius="8" />
+              <Button Content="C++" Tag="C++" Click="CopyAsCode" CornerRadius="8" />
+            </StackPanel>
+            <TextBox Classes="code" Text="{Binding InspectorText, Mode=OneWay}" IsReadOnly="True" />
+          </DockPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Oesis.Showcase"
+        xmlns:vm="using:Oesis.Showcase.ViewModels"
+        x:Class="Oesis.Showcase.Views.CveJsonWindow"
+        x:DataType="vm:CveJsonView"
+        Title="{Binding Title}" Width="900" Height="760" MinWidth="560" MinHeight="420"
+        Background="{x:Static app:Palette.Background}" WindowStartupLocation="CenterOwner">
+
+  <!-- One CVE exactly as the SDK returned it, and underneath a plain list of what that reply includes. -->
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="22,18,22,18">
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+      <TextBlock Text="RAW JSON FROM THE SDK" Classes="eyebrow" />
+      <TextBlock Text="{Binding Title}" Classes="title" />
+      <TextBlock Text="{Binding Subtitle}" Classes="muted" TextWrapping="Wrap" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <TextBox Grid.Row="1" Classes="code" Text="{Binding Json, Mode=OneWay}" IsReadOnly="True" />
+
+    <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" Padding="18,14" MaxHeight="250">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="0,0,12,0">
+          <TextBlock Text="WHAT THIS REPLY INCLUDES" Classes="eyebrow" Margin="0" />
+          <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" LineHeight="20" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <DockPanel Grid.Row="3" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <Button x:Name="CopyButton" Content="Copy JSON" Click="CopyJson" CornerRadius="8" />
+        <Button Classes="primary" Content="Close" Click="CloseWindow" />
+      </StackPanel>
+      <HyperlinkButton Content="More information on Tri" NavigateUri="{Binding TriUrl}" IsVisible="{Binding HasTri}" Padding="0" VerticalAlignment="Center" />
+    </DockPanel>
+  </Grid>
+</Window>
