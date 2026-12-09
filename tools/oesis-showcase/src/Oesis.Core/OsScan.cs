@@ -8,10 +8,21 @@ public sealed record OsPatch(string Id, string Title, string Category, string Se
 {
     /// <summary>The KB number without "KB", for matching against a CVE's fix. "" when the patch has none (Linux, macOS).</summary>
     public string KbNumber => Id.StartsWith("KB", StringComparison.OrdinalIgnoreCase) && Id[2..].All(char.IsDigit) ? Id[2..] : "";
+
+    /// <summary>What a CVE's fix is matched on: "KB5132061" on Windows, the package name on Linux.</summary>
+    public string FixKey => KbNumber != "" ? "KB" + KbNumber : Id;
 }
 
-/// <summary>One CVE of the operating system, with the updates that fix it when the SDK names them.</summary>
-public sealed record OsVulnerability(Cve Cve, IReadOnlyList<string> FixedByKbs);
+/// <summary>
+/// One CVE of the operating system, with what fixes it when the SDK names it: KB numbers on
+/// Windows; on Linux the installed packages that are affected (updating them is the fix) and
+/// the version the fix arrived in, for example "libsoup3 3.7.3 or later".
+/// </summary>
+public sealed record OsVulnerability(Cve Cve, IReadOnlyList<string> FixedByKbs, IReadOnlyList<string> FixedByPackages, string FixedIn)
+{
+    /// <summary>The same keys as OsPatch.FixKey, so a CVE can be set beside the patch that removes it.</summary>
+    public IReadOnlyList<string> FixKeys => [.. FixedByKbs.Select(kb => "KB" + kb), .. FixedByPackages];
+}
 
 /// <summary>
 /// The SDK's replies from one scan of the operating system, exactly as returned. They are kept
@@ -101,9 +112,9 @@ public static class OperatingSystemScan
         string name = agent["product"]?["name"]?.ToString() ?? agent["sig_name"]?.ToString() ?? "";
 
         // 2 and 3. Missing and installed patches.
-        JsonObject Patches() => new() { ["signature"] = signature, ["timeout"] = 0, ["retry_internet_services"] = true, ["mode"] = 0 };
-        OesisCall missing = oesis.Invoke(1013, "GetMissingPatches", Patches());
-        OesisCall installed = oesis.Invoke(1023, "GetInstalledPatches", Patches());
+        //          The options differ by platform: see OsPatches.PatchRequest.
+        OesisCall missing = oesis.Invoke(1013, "GetMissingPatches", OsPatches.PatchRequest(signature));
+        OesisCall installed = oesis.Invoke(1023, "GetInstalledPatches", OsPatches.PatchRequest(signature));
 
         // 4. The operating-system databases.
         string note = "";
@@ -142,7 +153,7 @@ public static class OperatingSystemScan
 
         OsVulnerability[] vulnerabilities = [.. (Result(replies.VulnerabilityJson)?["cves"] as JsonArray ?? [])
             .Where(cve => cve is not null)
-            .Select(cve => new OsVulnerability(Vulnerabilities.Read(cve!), OsPatches.KbsThatFix(cve!)))
+            .Select(cve => new OsVulnerability(Vulnerabilities.Read(cve!), OsPatches.KbsThatFix(cve!), PackagesThatFix(cve!), FixedIn(cve!)))
             .Where(v => v.Cve.Id != "")
             .OrderByDescending(v => v.Cve.SeverityIndex)];
 
@@ -152,18 +163,44 @@ public static class OperatingSystemScan
 
     // { "result": { "patches": [ { "kb_id": "5135385", "title": "2026-11 Standalone Security Update (KB5135385)",
     //   "category": "security_update", "severity": "important", "description": "...", "vendor": "Microsoft Corporation" } ] } }
-    // On Linux and macOS an entry is a package: "package_name" or "name", and "package_version" or "version".
+    // On Linux an entry is a package, and "kb_id" is the package and its version:
+    //   { "product": "alsa-ucm-conf", "title": "alsa-ucm-conf", "kb_id": "alsa-ucm-conf/1.2.10-1ubuntu5.16",
+    //     "version": "1.2.10-1ubuntu5.16", "installed_version": "1.2.10-1ubuntu5.14", "severity": "low", "category": "update" }
+    // An installed package has no severity or category: the SDK says "unknown", shown here as blank.
     private static OsPatch[] Patches(string json) =>
         [.. (Result(json)?["patches"] as JsonArray ?? []).Where(p => p is not null).Select(p =>
         {
             string kb = (p!["kb_id"] ?? p["security_update_id"])?.ToString().ToUpperInvariant().Replace("KB", "").Trim() ?? "";
-            string package = (p["package_name"] ?? p["name"])?.ToString() ?? "";
+            bool windows = kb != "" && kb.All(char.IsDigit);
+            string package = (p["product"] ?? p["package_name"] ?? p["name"])?.ToString() ?? "";
             string version = (p["package_version"] ?? p["version"])?.ToString() ?? "";
-            string title = p["title"]?.ToString() is { Length: > 0 } text ? text : $"{package} {version}".Trim();
-            string id = kb != "" && kb.All(char.IsDigit) ? "KB" + kb : package != "" ? package : p["id"]?.ToString() ?? "";
-            return new OsPatch(id, title, (p["category"]?.ToString() ?? "").Replace('_', ' '), p["severity"]?.ToString() ?? "",
+            string replaces = p["installed_version"]?.ToString() is { Length: > 0 } old ? $"  (installed: {old})" : "";
+            string title = !windows && package != "" ? $"{package} {version}".Trim() + replaces
+                : p["title"]?.ToString() is { Length: > 0 } text ? text : $"{package} {version}".Trim();
+            string id = windows ? "KB" + kb : package != "" ? package : (p["title"] ?? p["id"])?.ToString() ?? "";
+            return new OsPatch(id, title, Stated(p["category"]).Replace('_', ' '), Stated(p["severity"]),
                 p["description"]?.ToString() ?? "", p["vendor"]?.ToString() ?? "");
         })];
+
+    private static string Stated(JsonNode? value) => value?.ToString() is { } text && text != "unknown" ? text : "";
+
+    // Linux: the fix for a CVE is a newer package. "details.resolution" names the installed
+    // packages that are affected and the version the fix arrived in:
+    //   { "product_name": "libsoup3", "higher_than_or_equal_to_version": "3.7.3",
+    //     "affected_packages": [ { "name": "gir1.2-soup-3.0", "version": "3.4.4-5ubuntu0.11" } ] }
+    private static string[] PackagesThatFix(JsonNode cve) =>
+        [.. (cve["details"]?["resolution"] as JsonArray ?? [])
+            .SelectMany(resolution => resolution?["affected_packages"] as JsonArray ?? [])
+            .Select(package => package?["name"]?.ToString() ?? "")
+            .Where(name => name != "").Distinct().Order()];
+
+    private static string FixedIn(JsonNode cve) =>
+        string.Join(", ", (cve["details"]?["resolution"] as JsonArray ?? [])
+            .Where(resolution => resolution?["affected_packages"] is JsonArray && resolution["product_name"]?.ToString() is { Length: > 0 })
+            .Select(resolution => resolution!["higher_than_or_equal_to_version"]?.ToString() is { Length: > 0 } version
+                ? $"{resolution["product_name"]} {version} or later"
+                : $"a newer {resolution["product_name"]} package")
+            .Distinct());
 
     private static JsonNode? Result(string json)
     {

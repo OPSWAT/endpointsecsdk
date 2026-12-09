@@ -554,7 +554,7 @@ public sealed partial class MainViewModel
                 var list = mapped.Select(m => ResultRow(m.Product.SignatureId, m.Product.ProductId, m.Product.Name, m.Product.Version,
                                                         m.Cves, m.LatestVersion, m.PatchMissing)).ToList();
                 if (os is not null && osResult is not null)
-                    list.Insert(0, ResultRow(OsPatches.WindowsUpdateAgent, 0, $"{os.Name} (operating system)", os.Build != "" ? os.Build : os.Version,
+                    list.Insert(0, ResultRow(os.Agents.FirstOrDefault()?.Signature ?? OsPatches.WindowsUpdateAgent, 0, $"{os.Name} (operating system)", os.Build != "" ? os.Build : os.Version,
                                              osResult.Cves, latest: null, patchMissing: osResult.MissingPatches.Count > 0));
                 rows = [.. list];
                 string result = ResultFile("centralized", "Analog catalogue on the server (vuln_associations, vuln_system_associations, kb_info)", rows, distinct.Count);

@@ -24,7 +24,8 @@ public sealed record SystemCveRow(OsVulnerability Finding)
     public string Severity => Finding.Cve.Severity;
     public IBrush SeverityBrush => Palette.ForStatus(Finding.Cve.Severity);
     public string Cvss => Finding.Cve.CvssScore;
-    public string FixedBy => Finding.FixedByKbs.Count == 0 ? "Not named" : "KB" + string.Join(", KB", Finding.FixedByKbs);
+    public string FixedBy => Finding.FixKeys.Count == 0 ? "Not named"
+        : string.Join(", ", Finding.FixKeys) + (Finding.FixedIn == "" ? "" : $"  (fixed in {Finding.FixedIn})");
     public string Published => Finding.Cve.Published?.ToString("yyyy-MM-dd") ?? "";
     public string Description => Finding.Cve.Description;
     public Uri TriUrl => new($"https://tri.opswat.com/vulnerabilities/{Finding.Cve.Id}");
@@ -81,7 +82,10 @@ public sealed partial class MainViewModel
     }
     public bool HasSelectedSystemPatch => SelectedSystemPatch is not null;
 
-    /// <summary>Shows the saved OS scan, if there is one. Called the first time the page is opened.</summary>
+    /// <summary>
+    /// Shows the saved OS scan, if there is one. Called at launch, so the page has the last
+    /// results at once, like the rest of the app; a new scan then replaces them in the background.
+    /// </summary>
     private async Task OpenOsPageAsync()
     {
         if (_osScanLoaded) return;
@@ -95,10 +99,18 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Scans the operating system with live SDK calls. They appear in the SDK inspector as they are made.</summary>
-    public async Task ScanOperatingSystemAsync()
+    /// <summary>
+    /// Scans the operating system with live SDK calls; they appear in the SDK inspector as they
+    /// are made. It runs after every device scan and from the button on the page. One scan at a
+    /// time: asking while one is running gives back the one that is running.
+    /// </summary>
+    public Task ScanOperatingSystemAsync() =>
+        _osScanTask is { IsCompleted: false } running ? running : _osScanTask = RunOsScanAsync();
+
+    private Task? _osScanTask;
+
+    private async Task RunOsScanAsync()
     {
-        if (IsScanningOs) return;
         if (_oesis is not { } oesis)
         {
             OsScanStatus = "The SDK is not running, so the operating system cannot be scanned now. Use Scan again first.";
@@ -107,7 +119,8 @@ public sealed partial class MainViewModel
 
         IsScanningOs = true;
         _osScanLoaded = true;
-        OsScanStatus = "Scanning: asking the updater for missing and installed patches, then for the CVEs. About a minute and a half…";
+        OsScanStatus = (_osScan is null ? "Scanning" : $"Showing the scan saved {_osScan.Replies.Scanned:yyyy-MM-dd HH:mm}; scanning again") +
+                       ": asking the updater for missing and installed patches, then for the CVEs. About a minute and a half…";
         try
         {
             OsScan scan = await Task.Run(() =>
@@ -136,8 +149,9 @@ public sealed partial class MainViewModel
         // A patch and its CVEs: the SDK names, for each CVE, the update that fixes it. The updater's
         // own missing list often has only the newest update, or nothing while Windows has not yet
         // offered it, so an update named as a fix is listed too.
+        // On Linux the fix is a newer package, so the CVEs are grouped by the affected package.
         var byKb = scan.Vulnerabilities
-            .SelectMany(v => v.FixedByKbs.Select(kb => (Kb: kb, Finding: v)))
+            .SelectMany(v => v.FixKeys.Select(key => (Kb: key, Finding: v)))
             .GroupBy(pair => pair.Kb)
             .ToDictionary(group => group.Key, group => group.Select(pair => pair.Finding).ToArray());
 
@@ -145,12 +159,14 @@ public sealed partial class MainViewModel
         var listed = new HashSet<string>();
         foreach (OsPatch patch in scan.Missing)
         {
-            listed.Add(patch.KbNumber);
+            listed.Add(patch.FixKey);
             patches.Add(new SystemPatchRow(patch.Id, patch.Title, patch.Category, patch.Severity, "Missing",
-                byKb.GetValueOrDefault(patch.KbNumber) ?? []));
+                byKb.GetValueOrDefault(patch.FixKey) ?? []));
         }
-        foreach (var (kb, findings) in byKb.Where(pair => !listed.Contains(pair.Key)))
-            patches.Add(new SystemPatchRow("KB" + kb, "Named by GetProductVulnerability as the fix; not in the updater's missing list",
+        foreach (var (key, findings) in byKb.Where(pair => !listed.Contains(pair.Key)))
+            patches.Add(new SystemPatchRow(key, key.StartsWith("KB", StringComparison.Ordinal)
+                    ? "Named by GetProductVulnerability as the fix; not in the updater's missing list"
+                    : $"Affected package; fixed in {findings[0].FixedIn}. The updater's sources offer no newer package yet",
                 "", "", "Missing", findings));
 
         // The patches that remove CVEs come first.
@@ -176,6 +192,10 @@ public sealed partial class MainViewModel
 
     private string _driverCveMessage = "";
     public string DriverCveMessage { get => _driverCveMessage; private set => Set(ref _driverCveMessage, value); }
+
+    private string _driverCveCoverage = "";
+    /// <summary>Which manufacturers and machine types the SDK's driver CVE data covers.</summary>
+    public string DriverCveCoverage { get => _driverCveCoverage; private set => Set(ref _driverCveCoverage, value); }
     public bool HasDriverCves => DriverCves.Count > 0;
     public string DriverCveHeading => HasDriverCves
         ? $"{DriverCves.Count} open CVE{(DriverCves.Count == 1 ? "" : "s")} in the BIOS, firmware and drivers"
@@ -188,6 +208,7 @@ public sealed partial class MainViewModel
             DriverCves.Add(new DriverCveRow(cve));
         DriverCveMessage = scan.Message != "" || scan.Vendor == "" ? scan.Message
             : $"Matched for {scan.Vendor}, machine type {scan.MachineType}, from driv.dat.";
+        DriverCveCoverage = scan.Coverage;
         Changed(nameof(HasDriverCves)); Changed(nameof(DriverCveHeading));
     }
 
@@ -206,7 +227,7 @@ public sealed partial class MainViewModel
                 $"•  {scan.Installed.Count} patches installed\n•  By category: {Counts(scan.Installed.Select(p => p.Category))}\n•  Each entry has: {Fields(scan.Replies.InstalledJson)}"),
             _ => ("Operating-system vulnerabilities", "GetProductVulnerability (method 50505)", scan.Replies.VulnerabilityJson,
                 $"•  {scan.Vulnerabilities.Count} CVEs for the installed build\n•  By OPSWAT severity: {Counts(scan.Vulnerabilities.Select(v => v.Cve.Severity))}\n" +
-                $"•  Fixed by: {Counts(scan.Vulnerabilities.SelectMany(v => v.FixedByKbs).Select(kb => "KB" + kb))}"),
+                $"•  Fixed by: {Counts(scan.Vulnerabilities.SelectMany(v => v.FixKeys))}"),
         };
 
         const int shown = 60_000;

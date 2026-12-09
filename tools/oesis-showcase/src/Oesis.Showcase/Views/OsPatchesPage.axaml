@@ -68,7 +68,7 @@
               <TextBlock DockPanel.Dock="Top" Text="{Binding SystemPatchHeading}" Classes="muted" Margin="10,2,10,6" TextWrapping="Wrap" />
               <DataGrid ItemsSource="{Binding SystemPatches}" SelectedItem="{Binding SelectedSystemPatch}">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="120" />
+                  <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="170" />
                   <DataGridTextColumn Header="CVES" Binding="{Binding CveCount}" x:DataType="vm:SystemPatchRow" Width="75" />
                   <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemPatchRow" Width="100" />
                   <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:SystemPatchRow" Width="*" />
@@ -108,7 +108,7 @@
         <TabItem Header="Installed patches" FontSize="14">
           <DataGrid ItemsSource="{Binding SystemInstalled}">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="130" />
+              <DataGridTextColumn Header="PATCH" Binding="{Binding Id}" x:DataType="vm:SystemPatchRow" Width="200" />
               <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" x:DataType="vm:SystemPatchRow" Width="170" />
               <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemPatchRow" Width="110" />
               <DataGridTextColumn Header="TITLE" Binding="{Binding Title}" x:DataType="vm:SystemPatchRow" Width="*" />
@@ -130,7 +130,7 @@
               </DataGridTemplateColumn>
               <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemCveRow" Width="110" />
               <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="70" />
-              <DataGridTextColumn Header="FIXED BY" Binding="{Binding FixedBy}" x:DataType="vm:SystemCveRow" Width="130" />
+              <DataGridTextColumn Header="FIXED BY" Binding="{Binding FixedBy}" x:DataType="vm:SystemCveRow" Width="170" />
               <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="vm:SystemCveRow" Width="115" />
               <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:SystemCveRow" Width="*" />
             </DataGrid.Columns>

@@ -95,6 +95,8 @@ internal static class Screenshot
                 new PixelSize((int)early.Bounds.Width, (int)early.Bounds.Height), new Vector(96, 96));
             picture.Render(early);
             picture.Save(Path.Combine(folder, "at-launch.png"));
+            // What the OS Patches page holds a few seconds after opening: the saved results, before any new scan.
+            File.WriteAllText(Path.Combine(folder, "os-at-launch.txt"), viewModel.SystemName + " | missing " + viewModel.SystemMissingCount + ", installed " + viewModel.SystemInstalledCount + ", CVEs " + viewModel.SystemCveCount + " | " + viewModel.OsScanStatus);
         }, TimeSpan.FromSeconds(6));
 
         viewModel.ScanFinished += async () =>
@@ -198,6 +200,19 @@ internal static class Screenshot
             File.WriteAllText(Path.Combine(folder, "sizing-sheet.txt"), viewModel.SizingSheet);
             viewModel.EndTourCommand.Execute(null);
             viewModel.ShowCalls = false;
+
+            // The Help window, one picture per tab.
+            var help = new Views.HelpWindow();
+            help.Show(window);
+            foreach (var (tab, name) in new[] { "about", "pages", "ideas", "prompts" }.Index())
+            {
+                help.ShowTab(tab);
+                await Task.Delay(700);
+                using var picture = new RenderTargetBitmap(new PixelSize((int)help.Bounds.Width, (int)help.Bounds.Height), new Vector(96, 96));
+                picture.Render(help);
+                picture.Save(Path.Combine(folder, $"help-{name}.png"));
+            }
+            help.Close();
 
             // The pop-out with one CVE's raw JSON and the summary of what it includes.
             if (viewModel.AllCves.FirstOrDefault() is { } popped)

@@ -54,6 +54,54 @@ public sealed record CveMappings(
     int PatchesWithCves,       // patch records that list the CVEs they resolve
     int PatchRecords);
 
+/// <summary>
+/// The system-level half of the mappings: CVEs tied to an operating system
+/// (vuln_system_associations.json) and to an operating-system patch (patch_system_aggregation_v2.json).
+/// Counting reads over 1 GB, so the result is kept (system-mappings.json in the app's data
+/// folder) and reused until either file changes.
+/// </summary>
+public sealed record SystemCveMappings(
+    int WindowsRecords,        // records in windows_vuln_system_associations: one per CVE
+    int LinuxRecords,          // records in linux_vuln_system_associations
+    int MacRecords,            // records in mac_vuln_system_associations
+    int AssociatedCves,        // distinct CVE ids across the three
+    int WindowsKbLinks,        // CVE-to-KB article links inside the Windows records
+    int PatchLinks,            // (system patch, CVE) links in patch_system_aggregation_v2.json
+    int PatchedCves,           // distinct CVEs some system patch resolves
+    int PatchesWithCves,       // system patches that list CVEs
+    int PatchRecords,          // system patches in the file
+    string FilesKey)           // size and date of the two files this was counted from
+{
+    /// <summary>CVE-to-operating-system associations: Windows, Linux and macOS together.</summary>
+    public int AssociationRecords => WindowsRecords + LinuxRecords + MacRecords;
+
+    /// <summary>Every system-level mapping: associations and patch links.</summary>
+    public int All => AssociationRecords + PatchLinks;
+
+    public static string File => Path.Combine(OesisLog.DataFolder, "system-mappings.json");
+
+    public void Save()
+    {
+        Directory.CreateDirectory(OesisLog.DataFolder);
+        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this));
+    }
+
+    /// <summary>The saved count, when it was made from the files with this key.</summary>
+    public static SystemCveMappings? Load(string filesKey)
+    {
+        try
+        {
+            SystemCveMappings? saved = System.IO.File.Exists(File)
+                ? JsonSerializer.Deserialize<SystemCveMappings>(System.IO.File.ReadAllText(File)) : null;
+            return saved?.FilesKey == filesKey ? saved : null;
+        }
+        catch (Exception problem) when (problem is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+}
+
 /// <summary>Everything the SDK supports, read from the catalogue files.</summary>
 public sealed record Catalog(IReadOnlyList<SupportedProduct> Products, string Published)
 {

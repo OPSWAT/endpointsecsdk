@@ -59,6 +59,24 @@ public static partial class OsPatches
     /// <summary>The Windows Update Agent. On Windows it is the product that knows the OS patches.</summary>
     public const int WindowsUpdateAgent = 1103;
 
+    /// <summary>APT, the updater the SDK finds on Debian and Ubuntu.</summary>
+    public const int LinuxApt = 200041;
+
+    /// <summary>True for the products that answer for the operating system rather than for themselves.</summary>
+    public static bool IsOsUpdater(int signature) => signature is WindowsUpdateAgent or LinuxApt;
+
+    /// <summary>
+    /// The request for GetMissingPatches (1013) and GetInstalledPatches (1023).
+    ///
+    /// Windows: "timeout": 0 means no time limit, and mode 0 asks the online update service.
+    /// Linux and macOS: a timeout of 0 means "give up at once" and the reply is an empty list, so
+    /// it is left out. Mode 1 reads the package sources the machine already has (a few seconds);
+    /// mode 0 also fetches a changelog for every package, which takes minutes.
+    /// </summary>
+    internal static JsonObject PatchRequest(int signature) => OperatingSystem.IsWindows()
+        ? new JsonObject { ["signature"] = signature, ["timeout"] = 0, ["retry_internet_services"] = true, ["mode"] = 0 }
+        : new JsonObject { ["signature"] = signature, ["mode"] = 1 };
+
     private const int PatchManagementCategory = 12;
 
     /// <summary>
@@ -94,13 +112,7 @@ public static partial class OsPatches
     /// <summary>Method 1013 (GetMissingPatches) or 1023 (GetInstalledPatches) for one product.</summary>
     private static JsonArray GetPatches(this OesisClient oesis, int method, string name, int signature)
     {
-        OesisCall call = oesis.Invoke(method, name, new JsonObject
-        {
-            ["signature"] = signature,
-            ["timeout"] = 0,
-            ["retry_internet_services"] = true,
-            ["mode"] = 0,
-        });
+        OesisCall call = oesis.Invoke(method, name, PatchRequest(signature));
         return call.Result?["patches"] is JsonArray patches ? (JsonArray)patches.DeepClone() : [];
     }
 

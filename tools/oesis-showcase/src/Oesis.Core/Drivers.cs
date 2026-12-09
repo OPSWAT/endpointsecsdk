@@ -43,7 +43,11 @@ public sealed record DriverVulnerabilityScan(
     string Vendor,
     string MachineType,
     string Message,     // why there is no list, when there is none; "" otherwise
-    string Json);
+    string Json)
+{
+    /// <summary>Which manufacturers and machine types the CVE database covers, as it reports when loaded.</summary>
+    public string Coverage { get; init; } = "";
+}
 
 /// <summary>Everything the driver and firmware scan found.</summary>
 public sealed record DriverScan(
@@ -90,6 +94,13 @@ public static class Drivers
         if (!load.Succeeded)
             return new DriverVulnerabilityScan([], "", "", $"The driver CVE database could not be loaded (code {load.ReturnCode}).", load.ResponseJson);
 
+        // The load reply says what the database covers:
+        // { "loaded_files": [ { "details": { "lenovo": { "number_of_cves": 505, "supported_models": ["20T4", "21F6"] } } } ] }
+        string coverage = string.Join("; ", ((load.Result?["loaded_files"] as JsonArray)?.FirstOrDefault()?["details"] as JsonObject ?? [])
+            .Select(vendor => $"{char.ToUpperInvariant(vendor.Key[0])}{vendor.Key[1..]}: {Text(vendor.Value?["number_of_cves"])} CVEs for machine types " +
+                              string.Join(", ", (vendor.Value?["supported_models"] as JsonArray ?? []).Select(model => Text(model)))));
+        coverage = coverage == "" ? "" : $"The driver CVE database (driv.dat) covers {coverage}.";
+
         OesisCall call = oesis.Invoke(50904, "GetDriverFirmwareVulnerabilities");
 
         // Loading driv.dat closed the patch catalogue: load it again so updates can still be installed.
@@ -99,8 +110,13 @@ public static class Drivers
         if (!call.Succeeded)
         {
             string reason = call.Error?["description"]?.ToString() is { Length: > 0 } text ? text.Replace("Defines an error when ", "") : "no reason given";
+            // Which device this is, to set beside what the database covers.
+            JsonNode? system = oesis.Invoke(50901, "CollectDeviceInventory").Result?["inventory_collection"]?["system"];
+            string device = system is null ? "this device"
+                : $"this device ({Text(system["vendor"])} {Text(system["system_product_name"])}, machine type {Text(system["machine_type"])})";
             return new DriverVulnerabilityScan([], "", "",
-                $"The SDK could not report BIOS, firmware and driver CVEs for this device: {reason} (SDK code {call.ReturnCode}).", call.ResponseJson);
+                $"GetDriverFirmwareVulnerabilities was called, and the SDK has no BIOS, firmware or driver CVE data for {device}: {reason} (SDK code {call.ReturnCode}).",
+                call.ResponseJson) { Coverage = coverage };
         }
 
         DriverCve[] cves = (call.Result?["cves"] as JsonArray ?? [])
@@ -116,7 +132,7 @@ public static class Drivers
             .ToArray();
 
         return new DriverVulnerabilityScan(cves, Text(call.Result?["detected_vendor"]), Text(call.Result?["machine_type"]),
-            cves.Length == 0 ? "No open CVE was found in the BIOS, firmware or drivers." : "", call.ResponseJson);
+            cves.Length == 0 ? "No open CVE was found in the BIOS, firmware or drivers." : "", call.ResponseJson) { Coverage = coverage };
     }
 
     public static DriverScan ScanDrivers(this OesisClient oesis)

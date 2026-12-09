@@ -91,7 +91,7 @@ public sealed partial class MainViewModel
         string title = $"{product.Name}: {product.CveCount:N0} CVE{(product.CveCount == 1 ? "" : "s")}";
         string subtitle = $"Installed version {product.Version}  ·  the result of GetProductVulnerability (method 50505) for signature {signature}";
 
-        if (signature == OsPatches.WindowsUpdateAgent)
+        if (OsPatches.IsOsUpdater(signature))
             return new CveJsonView(product.Name, "The operating system's updater", OsUpdaterNote, "•  See the OS Patches page for the operating system's patches and CVEs.", null);
 
         string marker = $"\"signature\": {signature}";
@@ -422,6 +422,22 @@ public sealed partial class MainViewModel
     private string _runSdkParts = "";
     public string RunSdkParts { get => _runSdkParts; private set => Set(ref _runSdkParts, value); }
 
+    // macOS and Linux libraries carry no version resource: the SDK package they came from names the build.
+    private string PackageBuild()
+    {
+        string platform = OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsLinux() ? "Linux" : "Windows";
+        try
+        {
+            string build = BuildInfo.Read(SdkLocation.Find(), BuildUseLocalTime).Components
+                .FirstOrDefault(c => c.Name == $"SDK for {platform}")?.Build ?? "";
+            return build is "" or "not on this machine" ? "not recorded on this machine" : $"{build} (from the SDK package)";
+        }
+        catch (Exception problem) when (problem is OesisException or IOException or System.Text.Json.JsonException)
+        {
+            return "not recorded on this machine";
+        }
+    }
+
     private void ShowRunSdkTotals()
     {
         SdkFile[] files = [.. DeploymentFiles.Select(row => row.File)];
@@ -437,7 +453,7 @@ public sealed partial class MainViewModel
         SdkFile? engine = files.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f.Name).Equals("libwaapi", StringComparison.OrdinalIgnoreCase));
         SdkFile[] data = [.. files.Where(f => f.IsData && f.Released is not null)];
         string engineLine = engine is null ? "The engine library was not found."
-            : $"Engine build {(engine.Version == "" ? "not readable on this platform" : engine.Version)}" +
+            : $"Engine build {(engine.Version != "" ? engine.Version : PackageBuild())}" +
               (engine.Released is null ? "" : $", released {Stamp(engine.Released)}") + ".";
         string dataLine = data.Length == 0 ? ""
             : $"   Data files released between {Stamp(data.Min(f => f.Released))} and {Stamp(data.Max(f => f.Released))}; " +

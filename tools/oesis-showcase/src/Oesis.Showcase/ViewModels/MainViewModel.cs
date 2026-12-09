@@ -79,6 +79,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 DataAsOf = $"Saved scan from {when:yyyy-MM-dd HH:mm}";
                 OesisLog.Write($"Opened with the scan saved at {when:g}");
             }
+            _ = OpenOsPageAsync(); // the saved operating-system results, for the OS Patches page
         }
         catch (OesisException problem)
         {
@@ -88,7 +89,75 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await RefreshAsync(updateSdk);
+        // Scan first, so the app is ready; then look for an update, and again every hour.
+        await RefreshAsync(updateSdk: false);
+        if (updateSdk) StartUpdateChecks();
+    }
+
+    // ---- Looking for updates in the background -------------------------------------------
+
+    private DispatcherTimer? _updateTimer;
+
+    private string _updateCheckStatus = "Not checked yet in this session.";
+    /// <summary>What the last automatic check found, and when the next one is.</summary>
+    public string UpdateCheckStatus { get => _updateCheckStatus; private set => Set(ref _updateCheckStatus, value); }
+
+    /// <summary>Checks now, then every hour while the app is open.</summary>
+    private void StartUpdateChecks()
+    {
+        _updateTimer ??= new DispatcherTimer(TimeSpan.FromHours(1), DispatcherPriority.Background, (_, _) => _ = CheckForUpdateAsync());
+        _updateTimer.Start();
+        _ = CheckForUpdateAsync();
+    }
+
+    /// <summary>
+    /// The quick check: is analog.zip on the server still the size that was downloaded? Only when
+    /// it has changed is the SDK downloader run, followed by a new scan.
+    /// </summary>
+    public async Task CheckForUpdateAsync()
+    {
+        SdkLocation sdk;
+        try { sdk = SdkLocation.Find(); }
+        catch (OesisException) { return; }
+
+        // analog.zip is the large one and the one asked about; compliance.zip is checked as well,
+        // so an update is still noticed when the server will not answer for analog.zip.
+        UpdateCheck[] checks =
+        [
+            await SdkUpdater.CheckFileAsync(sdk, "analog.zip"),
+            await SdkUpdater.CheckFileAsync(sdk, "compliance.zip"),
+        ];
+        string next = $"Next check at {DateTime.Now.AddHours(1):HH:mm}.";
+        static string Megabytes(long bytes) => $"{bytes / 1048576.0:N1} MB";
+
+        string found = string.Join("  ", checks.Select(check =>
+            !check.Checked ? $"{check.File}: could not be checked. {check.Message}" :
+            check.Changed ? $"{check.File}: changed, {Megabytes(check.ServerBytes)} on the server and {Megabytes(check.DownloadedBytes)} downloaded." :
+            $"{check.File}: unchanged at {Megabytes(check.ServerBytes)}."));
+        OesisLog.Write($"Update check: {found}");
+
+        if (!checks.Any(check => check.Checked && check.Changed))
+        {
+            UpdateCheckStatus = $"Automatic check at {DateTime.Now:HH:mm}.  {found}  {next}";
+            return;
+        }
+
+        string change = found;
+        if (SdkUpdater.FindDownloader(sdk) is null)
+        {
+            UpdateCheckStatus = $"Automatic check at {DateTime.Now:HH:mm}: newer data is available.  {change}  " +
+                                $"but this machine has no SDK downloader to fetch it. {next}";
+            return;
+        }
+        if (IsBusy)
+        {
+            UpdateCheckStatus = $"Automatic check at {DateTime.Now:HH:mm}: newer data is available.  {change}  It will be fetched at the next check, because a scan is running. {next}";
+            return;
+        }
+
+        UpdateCheckStatus = $"Automatic check at {DateTime.Now:HH:mm}: newer data is available.  {change}  Downloading it and scanning again…";
+        await RefreshAsync(updateSdk: true);
+        UpdateCheckStatus = $"Updated at {DateTime.Now:HH:mm} after the automatic check found newer data. {next}";
     }
 
     /// <summary>"Scan again": scan the device and show the new results.</summary>
@@ -133,6 +202,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Status = $"Scan finished at {DateTime.Now:t}";
             DataAsOf = $"Scanned {DateTime.Now:yyyy-MM-dd HH:mm}";
             OesisLog.Write("Scan finished");
+
+            // The operating system is scanned after the applications, on its own: it takes about a
+            // minute and a half, and the rest of the app is ready without it. Its results are saved too.
+            _ = ScanOperatingSystemAsync();
         }
         catch (Exception problem) when (problem is OesisException or DllNotFoundException or IOException or JsonException)
         {
@@ -328,7 +401,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string version = oesis.GetVersion(signature);
             // The operating system's updater is not asked here: its CVEs are the operating system's,
             // and the OS Patches page asks for them, after loading the OS databases.
-            ProductVulnerabilities found = signature == OsPatches.WindowsUpdateAgent
+            ProductVulnerabilities found = OsPatches.IsOsUpdater(signature)
                 ? new ProductVulnerabilities([], OsUpdaterNote)
                 : oesis.GetVulnerabilities(signature);
             LatestInstaller? installer = oesis.GetLatestInstaller(signature, out string installerJson);
@@ -363,7 +436,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Shown in place of a GetProductVulnerability reply for the operating system's updater.</summary>
     public const string OsUpdaterNote =
-        "GetProductVulnerability is not called for the Windows Update Agent on this page.\n\n" +
+        "GetProductVulnerability is not called on this page for the operating system's updater\n" +
+        "(the Windows Update Agent, or APT on Linux).\n\n" +
         "Its CVEs are the operating system's. The OS Patches page asks for them, with this product's\n" +
         "signature, after loading the operating-system databases.";
 
@@ -1545,30 +1619,108 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public int VapmAppRemoverCount { get; private set; }
     public int VapmRollbackCount { get; private set; }
 
-    // How many CVE mappings the catalogue has, for the two vulnerability pages.
-    public string ApplicationMappingCount { get; private set; } = "…";
-    public string ApplicationMappingDetail { get; private set; } = "Counting the catalogue…";
-    public string PatchMappingCount { get; private set; } = "…";
-    public string PatchMappingDetail { get; private set; } = "Counting the catalogue…";
+    // How many CVE mappings the catalogue has, for the two vulnerability pages. A mapping ties a
+    // CVE to a third-party application or patch, or to an operating system or its patch.
+    public string TotalMappingCount { get; private set; } = "…";
+    public string TotalMappingDetail { get; private set; } = "Counting the catalogue…";
+    public string ThirdPartyMappingCount { get; private set; } = "…";
+    public string ThirdPartyMappingDetail { get; private set; } = "Counting the catalogue…";
+    public string ThirdPartyMappingTip { get; private set; } = "";
+    public string SystemMappingCount { get; private set; } = "…";
+    public string SystemMappingDetail { get; private set; } = "Counting the catalogue…";
+    public string SystemMappingTip { get; private set; } = "";
+
+    private CveMappings? _thirdPartyMappings;
+    private SystemCveMappings? _systemMappings;
+    private bool _systemMappingsCounted;
 
     private void ShowCveMappings(CveMappings? mappings)
     {
-        if (mappings is null)
+        _thirdPartyMappings = mappings;
+        ShowMappings();
+    }
+
+    /// <summary>Third-party and system-level mappings, each on its own card, and the two together.</summary>
+    private void ShowMappings()
+    {
+        const string missing = "The catalogue files are not on this machine";
+        int thirdParty = 0;
+        if (_thirdPartyMappings is not { } apps)
         {
-            ApplicationMappingCount = PatchMappingCount = "0";
-            ApplicationMappingDetail = PatchMappingDetail = "The catalogue files are not on this machine";
+            ThirdPartyMappingCount = "0";
+            ThirdPartyMappingDetail = missing;
+            ThirdPartyMappingTip = "";
         }
         else
         {
-            // Every mapping in the catalogue, repeats included; the distinct pairs are in the line under it.
-            ApplicationMappingCount = mappings.AllApplicationMappings.ToString("N0");
-            ApplicationMappingDetail = $"All mappings in the catalogue. {mappings.ApplicationMappings:N0} distinct pairs: " +
-                                       $"{mappings.MappedCves:N0} CVEs, {mappings.MappedApplications:N0} applications";
-            PatchMappingCount = mappings.PatchMappings.ToString("N0");
-            PatchMappingDetail = $"All mappings in the catalogue: {mappings.PatchedCves:N0} distinct CVEs, {mappings.PatchesWithCves:N0} patches";
+            // Every mapping in the catalogue, repeats included; the distinct counts are in the tooltip.
+            thirdParty = apps.AllApplicationMappings + apps.PatchMappings;
+            ThirdPartyMappingCount = thirdParty.ToString("N0");
+            ThirdPartyMappingDetail = $"{apps.AllApplicationMappings:N0} CVE-to-application + {apps.PatchMappings:N0} CVE-to-patch";
+            ThirdPartyMappingTip =
+                $"CVE-to-application (vuln_associations.json): {apps.AllApplicationMappings:N0} mappings in {apps.AssociationRecords:N0} records; " +
+                $"{apps.ApplicationMappings:N0} distinct pairs of {apps.MappedCves:N0} CVEs and {apps.MappedApplications:N0} applications.\n" +
+                $"CVE-to-patch (patch_aggregation_v2.json): {apps.PatchMappings:N0} links; {apps.PatchedCves:N0} distinct CVEs on " +
+                $"{apps.PatchesWithCves:N0} of {apps.PatchRecords:N0} patch records.\nNot limited to this device.";
         }
-        foreach (string name in new[] { nameof(ApplicationMappingCount), nameof(ApplicationMappingDetail), nameof(PatchMappingCount), nameof(PatchMappingDetail) })
+
+        if (_systemMappings is { } system)
+        {
+            SystemMappingCount = system.All.ToString("N0");
+            SystemMappingDetail = $"{system.AssociationRecords:N0} CVE-to-operating-system + {system.PatchLinks:N0} CVE-to-system-patch";
+            SystemMappingTip =
+                $"CVE-to-operating-system (vuln_system_associations.json): {system.AssociationRecords:N0} records = Windows {system.WindowsRecords:N0} + " +
+                $"Linux {system.LinuxRecords:N0} + macOS {system.MacRecords:N0}; {system.AssociatedCves:N0} distinct CVEs. " +
+                $"The Windows records carry {system.WindowsKbLinks:N0} CVE-to-KB article links.\n" +
+                $"CVE-to-system-patch (patch_system_aggregation_v2.json): {system.PatchLinks:N0} links; {system.PatchedCves:N0} distinct CVEs on " +
+                $"{system.PatchesWithCves:N0} of {system.PatchRecords:N0} system patches.\nNot limited to this device.";
+            TotalMappingCount = (thirdParty + system.All).ToString("N0");
+            TotalMappingDetail = $"{thirdParty:N0} third-party + {system.All:N0} system";
+        }
+        else if (_systemMappingsCounted)
+        {
+            SystemMappingCount = "0";
+            SystemMappingDetail = missing;
+            SystemMappingTip = "";
+            TotalMappingCount = thirdParty.ToString("N0");
+            TotalMappingDetail = $"{thirdParty:N0} third-party; the system files are not on this machine";
+        }
+        else
+        {
+            // The system files are over 1 GB and are counted after the page is ready.
+            SystemMappingCount = TotalMappingCount = "…";
+            SystemMappingDetail = "Counting the operating-system files (over 1 GB)…";
+            TotalMappingDetail = $"{thirdParty:N0} third-party + system, still being counted";
+        }
+
+        foreach (string name in new[] { nameof(TotalMappingCount), nameof(TotalMappingDetail), nameof(ThirdPartyMappingCount), nameof(ThirdPartyMappingDetail),
+                     nameof(ThirdPartyMappingTip), nameof(SystemMappingCount), nameof(SystemMappingDetail), nameof(SystemMappingTip) })
             Changed(name);
+    }
+
+    /// <summary>Runs on a background thread, after the catalogue pages are ready: reads the 1 GB file as a stream.</summary>
+    private void CountSystemMappings(SdkLocation sdk)
+    {
+        SystemCveMappings? counted = null;
+        try
+        {
+            counted = CentralizedOsDetection.CountSystemMappings(sdk);
+            if (counted is not null)
+                OesisLog.Write($"System mappings: {counted.AssociationRecords:N0} associations (Windows {counted.WindowsRecords:N0}, Linux {counted.LinuxRecords:N0}, " +
+                               $"macOS {counted.MacRecords:N0}; {counted.AssociatedCves:N0} CVEs; {counted.WindowsKbLinks:N0} KB links), " +
+                               $"{counted.PatchLinks:N0} patch links ({counted.PatchedCves:N0} CVEs on {counted.PatchesWithCves:N0} of {counted.PatchRecords:N0} patches)");
+        }
+        catch (Exception problem) when (problem is IOException or JsonException or UnauthorizedAccessException)
+        {
+            OesisLog.Write($"System mappings could not be counted: {problem.Message}");
+        }
+        ReleaseMemory();
+        OnUi(() =>
+        {
+            _systemMappings = counted;
+            _systemMappingsCounted = true;
+            ShowMappings();
+        });
     }
 
     /// <summary>Runs on a background thread: the catalogue files are large.</summary>
@@ -1620,6 +1772,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             OnUi(() => CatalogMessage = $"The catalogue could not be read: {problem.Message}");
         }
+
+        // Last, because it is the slow one: the system-level mappings. The pages above are already showing.
+        CountSystemMappings(sdk);
     }
 
     private void RefreshCatalogs()
@@ -1790,7 +1945,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---- Console: try any method ----------------------------------------------------
 
     /// <summary>Core, Posture, VAPM, AppRemover, ...: which group of methods the console lists.</summary>
-    public ObservableCollection<string> ConsoleCategories { get; } = [.. Methods.Categories];
+    public ObservableCollection<string> ConsoleCategories { get; } = [AllMethods, .. Methods.Categories];
+
+    /// <summary>The first category: every method, whatever module it belongs to.</summary>
+    public const string AllMethods = "All";
+
+    /// <summary>How the method and application pickers are ordered: by name, or by method id and signature id.</summary>
+    public IReadOnlyList<string> ConsoleSorts { get; } = ["Alphabetical", "By ID (method id, signature id)"];
+
+    private string _consoleSort = "Alphabetical";
+    public string ConsoleSort
+    {
+        get => _consoleSort;
+        set
+        {
+            if (value is null) return;
+            Set(ref _consoleSort, value);
+            ShowConsoleMethods(select: ConsoleMethod.Id);
+            ShowConsoleApplications();
+        }
+    }
+    private bool ConsoleSortById => ConsoleSort != "Alphabetical";
 
     private string _consoleCategory = Methods.Vapm;
     public string ConsoleCategory
@@ -1809,6 +1984,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         int selected = ConsoleMethod.Id;
         ConsoleCategories.Clear();
+        ConsoleCategories.Add(AllMethods);
         foreach (string category in Methods.Categories) ConsoleCategories.Add(category);
         Changed(nameof(ConsoleCategory));
         ShowConsoleMethods(select: selected);
@@ -1822,7 +1998,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             ConsoleMethods.Clear();
-            foreach (SdkMethod method in Methods.All.Where(m => m.Category == ConsoleCategory))
+            // "All" lists every method once: a few are filed under two categories.
+            IEnumerable<SdkMethod> methods = ConsoleCategory == AllMethods
+                ? Methods.All.DistinctBy(m => m.Id)
+                : Methods.All.Where(m => m.Category == ConsoleCategory);
+            methods = ConsoleSortById ? methods.OrderBy(m => m.Id) : methods.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase);
+
+            foreach (SdkMethod method in methods)
             {
                 // With the box ticked, leave out the methods the chosen application does not support.
                 bool supported = !ConsoleOnlySupportedMethods || ConsoleProduct is null || !method.NeedsSignature ||
@@ -1899,8 +2081,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             ConsoleApplications.Clear();
-            foreach (ProductRow application in Products.Where(a => !ConsoleMethod.NeedsSignature || Supports(a, ConsoleMethod)))
-                ConsoleApplications.Add(application);
+            IEnumerable<ProductRow> applications = Products.Where(a => !ConsoleMethod.NeedsSignature || Supports(a, ConsoleMethod));
+            applications = ConsoleSortById
+                ? applications.OrderBy(a => a.Product.Signature)
+                : applications.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (ProductRow application in applications) ConsoleApplications.Add(application);
         }
         finally
         {

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 
 namespace Oesis.Showcase;
 
@@ -19,4 +20,7 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    /// <summary>The Help button beside Scan.</summary>
+    private void ShowHelp(object? sender, RoutedEventArgs e) => new Views.HelpWindow().Show(this);
 }

@@ -117,6 +117,15 @@ public sealed record BuildInfo(IReadOnlyList<BuildComponent> Components, string 
         }
         status?.Dispose();
 
+        // macOS and Linux libraries carry no version resource: the engine in use is the build of
+        // this platform's SDK package, found above.
+        if (!OperatingSystem.IsWindows())
+        {
+            string platform = OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+            string build = components.FirstOrDefault(c => c.Name == $"SDK for {platform}")?.Build ?? "";
+            components[0] = components[0] with { Build = build is "" or "not on this machine" ? "not recorded" : build };
+        }
+
         // The data files the engine reads, with the date each was written here.
         foreach (string data in new[] { "v2mod.dat", "patch.dat", "patch_mac.dat", "patch_linux.dat", "wuov2.dat", "mav.dat", "liv.dat" })
         {

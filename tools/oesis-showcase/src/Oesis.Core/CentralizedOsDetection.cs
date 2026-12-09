@@ -532,13 +532,77 @@ public static partial class CentralizedOsDetection
     /// Utf8JsonReader can stop in the middle of the data and carry on with the next piece:
     /// when it runs out, the unread tail is moved to the front of the buffer and more is read.
     /// </summary>
-    private static void ReadSection(string path, string section, Action<JsonElement> each)
+    /// <summary>
+    /// Counts the system-level CVE mappings in the catalogue: the associations of a CVE with an
+    /// operating system, and the links from an operating-system patch to the CVEs it resolves.
+    /// Both files are read as a stream, a few megabytes at a time; the first count takes some
+    /// seconds, so call it off the UI thread. Later calls return the saved count.
+    /// </summary>
+    public static SystemCveMappings? CountSystemMappings(SdkLocation sdk)
+    {
+        if (sdk.CatalogDirectory is not string folder) return null;
+        string associations = Path.Combine(folder, "vuln_system_associations.json");
+        string patchFile = Path.Combine(folder, "patch_system_aggregation_v2.json");
+        if (!File.Exists(associations) && !File.Exists(patchFile)) return null;
+
+        static string Stamp(string path) => File.Exists(path) ? $"{new FileInfo(path).Length}@{File.GetLastWriteTimeUtc(path).Ticks}" : "missing";
+        string key = $"{Stamp(associations)}|{Stamp(patchFile)}";
+        if (SystemCveMappings.Load(key) is { } saved) return saved;
+
+        // { "windows_vuln_system_associations": { "<id>": { "cve": "...", "kb_articles": [ ... ] } },
+        //   "linux_vuln_system_associations": { ... }, "mac_vuln_system_associations": { ... } }
+        int windows = 0, linux = 0, mac = 0, kbLinks = 0;
+        var cves = new HashSet<string>();
+        if (File.Exists(associations))
+        {
+            ReadSections(associations, name => name.EndsWith("_vuln_system_associations", StringComparison.Ordinal), (section, record) =>
+            {
+                if (section.StartsWith("windows", StringComparison.Ordinal)) { windows++; kbLinks += Items(record, "kb_articles").Count(); }
+                else if (section.StartsWith("mac", StringComparison.Ordinal)) mac++;
+                else linux++;
+                if (Text(record, "cve") is { Length: > 0 } cve) cves.Add(cve);
+            }, stopAfterFirst: false);
+        }
+
+        // { "patch_system_aggregation_v2": { "<patch uuid>": { "kb_id": "972455", "vulnerabilities": [ "CVE-2016-0184" ] } } }
+        int links = 0, withCves = 0, patches = 0;
+        var patched = new HashSet<string>();
+        if (File.Exists(patchFile))
+        {
+            ReadSections(patchFile, name => name == "patch_system_aggregation_v2", (_, record) =>
+            {
+                patches++;
+                int listed = 0;
+                foreach (JsonElement cve in Items(record, "vulnerabilities"))
+                {
+                    listed++;
+                    patched.Add(cve.ToString());
+                }
+                links += listed;
+                if (listed > 0) withCves++;
+            }, stopAfterFirst: false);
+        }
+
+        var counted = new SystemCveMappings(windows, linux, mac, cves.Count, kbLinks, links, patched.Count, withCves, patches, key);
+        counted.Save();
+        return counted;
+    }
+
+    private static void ReadSection(string path, string section, Action<JsonElement> each) =>
+        ReadSections(path, name => name == section, (_, record) => each(record), stopAfterFirst: true);
+
+    /// <summary>
+    /// Reads the records of the wanted sections of a large catalogue file without loading it:
+    /// { "oesis": [ { "header": {...} }, { "<section>": { "<id>": {record}, ... }, "<section>": { ... } } ] }
+    /// </summary>
+    private static void ReadSections(string path, Func<string, bool> wanted, Action<string, JsonElement> each, bool stopAfterFirst)
     {
         using FileStream file = File.OpenRead(path);
         byte[] buffer = new byte[4 * 1024 * 1024];
         int filled = 0;
         var state = new JsonReaderState();
-        bool inSection = false, finished = false;
+        string? current = null; // the section being read
+        bool finished = false;
 
         while (!finished)
         {
@@ -552,16 +616,21 @@ public static partial class CentralizedOsDetection
                 Utf8JsonReader before = reader; // to go back to if the next item is cut off by the end of the buffer
                 if (!reader.Read()) break;
 
-                if (inSection)
+                if (current is not null)
                 {
-                    if (reader.TokenType != JsonTokenType.PropertyName) { finished = true; break; } // the section's closing }
+                    if (reader.TokenType != JsonTokenType.PropertyName) // the section's closing }
+                    {
+                        current = null;
+                        if (stopAfterFirst) { finished = true; break; }
+                        continue;
+                    }
                     if (!JsonDocument.TryParseValue(ref reader, out JsonDocument? record)) { reader = before; break; }
-                    using (record) each(record.RootElement);
+                    using (record) each(current, record.RootElement);
                 }
-                else if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 3 && reader.ValueTextEquals(section))
+                else if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 3 && reader.GetString() is { } name && wanted(name))
                 {
                     if (!reader.Read()) { reader = before; break; } // the opening { of the section
-                    inSection = true;
+                    current = name;
                 }
                 // Anything else belongs to another section: read past it.
             }

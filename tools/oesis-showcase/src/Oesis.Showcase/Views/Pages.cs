@@ -130,6 +130,28 @@ public partial class CveJsonWindow : Window
     }
 }
 
+/// <summary>Help: what the app is, its pages, ways to use it in a product, and prompts for Claude.</summary>
+public partial class HelpWindow : Window
+{
+    public HelpWindow()
+    {
+        InitializeComponent();
+        DataContext = new HelpView();
+    }
+
+    /// <summary>Opens on one of the four tabs, counted from 0.</summary>
+    public void ShowTab(int index) => Tabs.SelectedIndex = index;
+
+    private void CloseWindow(object? sender, RoutedEventArgs e) => Close();
+
+    private async void CopyPrompt(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: HelpPrompt prompt } button || Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(prompt.Text);
+        button.Content = "Copied";
+    }
+}
+
 public partial class ApplicationsPage : UserControl
 {
     public ApplicationsPage() => InitializeComponent();

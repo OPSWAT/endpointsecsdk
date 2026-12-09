@@ -15,7 +15,7 @@
     </StackPanel>
 
     <!-- BIOS: from method 50901 -->
-    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12">
+    <Border Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="{Binding !!BiosFacts.Count}">
       <ItemsControl ItemsSource="{Binding BiosFacts}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -85,6 +85,7 @@
         <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="12,8,12,6">
           <TextBlock Text="{Binding DriverCveHeading}" Classes="label" />
           <TextBlock Text="{Binding DriverCveMessage}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding DriverCveCoverage}" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <DataGrid ItemsSource="{Binding DriverCves}" IsVisible="{Binding HasDriverCves}">
           <DataGrid.Columns>

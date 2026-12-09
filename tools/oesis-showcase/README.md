@@ -91,9 +91,11 @@ The side bar has Overview and four sections that open and close.
 | Catalog | Patch Catalog | The products the SDK can patch, remove or find CVEs in, with platform and category filters. For each: the latest patch's version, release date, download URL and SHA-256, and whether rollback is supported. The catalogue has no download size, so **Check size** asks the vendor's download server | none: reads the catalogue files |
 | Catalog | Vulnerability Catalog | Every CVE in the OESIS catalogue (about 120,000), searchable, with details and affected products | none: reads the catalogue files |
 | Removal | AppRemover | The installed applications the SDK can uninstall silently, with an Uninstall action | 40000 |
-| Developer | Console | Choose a category (Core, Posture, VAPM, AppRemover, Device, Advanced), a method and an application; run it; read the reply. Lists every method in the SDK documentation, with a link to each method's documentation | any |
+| Developer | Console | Choose a category (All, Core, Posture, VAPM, AppRemover, Device, Advanced), a method and an application; run it; read the reply. The method and application lists sort alphabetically or by method id and signature id. Lists every method in the SDK documentation, with a link to each method's documentation | any |
 | Developer | Build | The SDK engine build for Windows, macOS and Linux, the analog and compliance data dates, the licence expiry, and when updates were last checked for, in local time or GMT | 2 |
 | Developer | Logs | The app's log of every SDK call, with search, and the SDK's own debug log | none |
+
+**Help**, beside **Scan again**, opens a window with four tabs: what the tool is and how to use it, what each page shows, ideas for building the same features into your own product (each naming the pages and SDK calls behind it), and prompts to paste into Claude to learn the SDK or start an integration. The text is in `src/Oesis.Showcase/ViewModels/Help.cs`.
 
 Every table sorts when you click a column heading, and its columns can be dragged to a new position or resized. `Ctrl+K` puts the cursor in the page search box at the top.
 
@@ -134,7 +136,7 @@ The Build page shows when the licence runs out. Contact oem@opswat.com for an ev
 ## Opening from the last scan, updates and logs
 
 - **Last scan.** The app saves every SDK reply of a scan and opens with it next time, so the pages are filled within seconds. It then scans again in the background and replaces what is on screen in one go when the new scan is complete. The status bar always says which scan you are looking at: "Saved scan from ..." or "Scanned ...".
-- **Updates.** At launch, and when you press **Update SDK and data**, the app runs the repository's SDK downloader to fetch the latest SDK and `analog.zip`, then scans. Files that have not changed are not downloaded again. If the update fails, the SDK already on the machine is used. `--no-update` skips the check at launch.
+- **Updates.** After the first scan, and then every hour, the app asks the download server how large `analog.zip` and `compliance.zip` are (an HTTP `HEAD` request, or a request for one byte where the server refuses `HEAD`) and compares the sizes with what was downloaded. Only when one has changed does it run the repository's SDK downloader and scan again. The Build page shows what the last check found. **Update SDK and data** runs the downloader at once. Files that have not changed are not downloaded again. If the update fails, the SDK already on the machine is used. `--no-update` turns the automatic checks off. See `Oesis.Core/SdkUpdater.cs`.
 - **App log.** Every SDK call with its request and reply, plus updates and scans. It is always on and is kept to about 10 MB. The licence and pass key are never written to it.
 - **SDK debug log (v4Debug).** The engine's own trace, which the SDK encrypts for OPSWAT support. It is off until you tick **SDK debug logging** on the Logs page, because it makes scans slower; it is kept to about 10 MB. The SDK reads this setting only in `wa_api_setup`, so on Windows ticking the box restarts the SDK and the change applies at once; on macOS and Linux it applies the next time the app starts.
 
@@ -321,6 +323,12 @@ The Build page lists the SDK files on this platform with their sizes and the mod
 - **Data files** are what the engine knows: `libwaresource` and the `.dat` databases. OPSWAT publishes them about every 4 hours; fetch them at least daily.
 
 The mapping of library to module is from the SDK documentation ("Binaries" in `docs/html/c_sdk.html`) and is in `Oesis.Core/SdkFiles.cs`.
+
+## Operating-system patches on Linux
+
+`GetMissingPatches` (method 1013) takes different options on Linux. On Windows `"timeout": 0` means no time limit; with APT (signature 200041) it means give up at once, and the reply is an empty list with return code 0. The app leaves `timeout` out on Linux and macOS and uses `"mode": 1`, which reads the package sources the machine already has and answers in a few seconds. `"mode": 0` gives the same packages with release dates, but fetches a changelog for every package and takes about three minutes for 136 packages. Root is not needed. See `OsPatches.PatchRequest`.
+
+A Linux CVE names no KB number. Its fix is a newer package, so the OS Patches page sets each CVE beside the installed package it affects and shows the version the fix arrived in.
 
 ## Known SDK issue on macOS and Linux
 

@@ -27,6 +27,8 @@
           <TextBlock Text="{Binding BuildLastChecked}" Classes="number" />
           <TextBlock Text="{Binding BuildTimeZone}" Classes="muted" />
           <TextBlock Text="{Binding LicenseNote}" Classes="muted" />
+          <!-- The automatic check: at startup and every hour, a HEAD request for analog.zip -->
+          <TextBlock Text="{Binding UpdateCheckStatus}" Foreground="{x:Static app:Palette.Accent}" TextWrapping="Wrap" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -102,10 +104,10 @@
           <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" x:DataType="vm:DeploymentFileRow" Width="125" />
           <DataGridTextColumn Header="VERSION (BUILD)" Binding="{Binding Version}" x:DataType="vm:DeploymentFileRow" Width="205" />
           <DataGridTextColumn Header="RELEASED" Binding="{Binding Released}" x:DataType="vm:DeploymentFileRow" Width="140" />
-          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="85" />
-          <DataGridTextColumn Header="VULNERABILITY" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="130" />
-          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="70" />
-          <DataGridTextColumn Header="REMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="90" />
+          <DataGridTextColumn Header="POSTURE" Binding="{Binding Posture}" x:DataType="vm:DeploymentFileRow" Width="105" />
+          <DataGridTextColumn Header="VULNERABILITY" Binding="{Binding Vulnerability}" x:DataType="vm:DeploymentFileRow" Width="155" />
+          <DataGridTextColumn Header="PATCH" Binding="{Binding Patch}" x:DataType="vm:DeploymentFileRow" Width="90" />
+          <DataGridTextColumn Header="REMOVER" Binding="{Binding AppRemover}" x:DataType="vm:DeploymentFileRow" Width="110" />
           <DataGridTextColumn Header="WHAT IT IS" Binding="{Binding Purpose}" x:DataType="vm:DeploymentFileRow" Width="*" MinWidth="160" />
         </DataGrid.Columns>
       </DataGrid>

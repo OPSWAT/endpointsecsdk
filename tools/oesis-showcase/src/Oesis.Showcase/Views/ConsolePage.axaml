@@ -18,13 +18,20 @@
     <!-- Category: the SDK module the method belongs to -->
     <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,12">
       <TextBlock Classes="label"><Run Text="CATEGORY  ·  " /><Run Text="{Binding ConsoleMethodCount}" /></TextBlock>
-      <ListBox Classes="segments" ItemsSource="{Binding ConsoleCategories}" SelectedItem="{Binding ConsoleCategory}">
-        <ListBox.ItemsPanel>
-          <ItemsPanelTemplate>
-            <StackPanel Orientation="Horizontal" />
-          </ItemsPanelTemplate>
-        </ListBox.ItemsPanel>
-      </ListBox>
+      <DockPanel>
+        <!-- The order of the two pickers below: by name, or by method id and signature id -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
+          <TextBlock Text="Sort" Classes="muted" VerticalAlignment="Center" />
+          <ComboBox ItemsSource="{Binding ConsoleSorts}" SelectedItem="{Binding ConsoleSort}" Width="270" CornerRadius="8" />
+        </StackPanel>
+        <ListBox Classes="segments" ItemsSource="{Binding ConsoleCategories}" SelectedItem="{Binding ConsoleCategory}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+        </ListBox>
+      </DockPanel>
     </StackPanel>
 
     <!-- Method and application pickers -->

@@ -42,8 +42,13 @@
         </Border>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,14" Spacing="8">
-          <Button Classes="primary" Content="Scan again" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                  Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+          <!-- Scan, and beside it Help: what the app is, its pages, integration ideas and prompts for Claude -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Button Classes="primary" Content="Scan again" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Grid.Column="1" Classes="ghost" Content="Help" Click="ShowHelp" HorizontalContentAlignment="Center" MinWidth="62"
+                    ToolTip.Tip="What this tool is, what each page shows, ideas for your own product, and prompts for Claude" />
+          </Grid>
           <Button Classes="ghost" Content="Update SDK and data" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Command="{Binding UpdateSdkCommand}" IsEnabled="{Binding !IsBusy}"
                   ToolTip.Tip="Download the latest SDK and analog.zip, then scan again. This can be over 1 GB." />
