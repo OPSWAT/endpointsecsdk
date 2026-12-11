@@ -1,0 +1,2516 @@
+[
+ {
+  "brief": "Will attempt to discover and detect all known and unknown installed products on the endpoint. This product detection is independent from normal API detection, but results of this method will contain a mixture of known products and the generically detected ones.<br>Because a single product can come in many versions, installations and other variations, some products will have multiple definitions. Further, generically detected products do not have unique identifiers - and consequently cannot be querried for extraneous information using API methods.</br><strong>Note:</strong> this method requires the use of the 'Addon' library (libwaaddon.*).",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "running_processes",
+    "type": "boolean",
+    "desc": "(optional) Indicate whether a list of running processes should be shown alongside each product. Default value is 'true'."
+   },
+   {
+    "name": "install_directories",
+    "type": "boolean",
+    "desc": "(optional) Indicate whether a list of product install directories should be shown alongside each product. Default value is 'true'."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "detected_products",
+    "type": "array<object>",
+    "desc": "A list of all detected products. If no products are detected for the given category then this will be an empty array."
+   },
+   {
+    "name": "detected_products.signature",
+    "type": "number",
+    "desc": "(Optional) The unique identifier for a product signature; This key only exists if the product signature is known."
+   },
+   {
+    "name": "detected_products.sig_name",
+    "type": "string",
+    "desc": "(Optional) The name collected for this signature of the product; This key only exists if the product signature is known."
+   },
+   {
+    "name": "detected_products.categories",
+    "type": "array<number>",
+    "desc": "(Optional) The product categories identified for this signature of the product; This key only exists if the product signature is known."
+   },
+   {
+    "name": "detected_products.install_directories",
+    "type": "array<string>",
+    "desc": "(Optional) The product install directories; Only present on products whose directories are known."
+   },
+   {
+    "name": "detected_products.running_processes",
+    "type": "array<object>",
+    "desc": "(Optional) Running processes that are associated with the product. Only present on products whose installation directories are known."
+   },
+   {
+    "name": "detected_products.running_processes.process_id",
+    "type": "number",
+    "desc": "The process id. NOTE: process ids only belong to a process while the process is running. Another process may be assigned this id after the process has been stopped, so this value should not be stored and used long term (at least not without validation)."
+   },
+   {
+    "name": "detected_products.running_processes.file_path",
+    "type": "string",
+    "desc": "The path to the binary file associated with the running process."
+   },
+   {
+    "name": "detected_products.product.name",
+    "type": "string",
+    "desc": "The product name."
+   },
+   {
+    "name": "detected_products.product.id",
+    "type": "number",
+    "desc": "(Optional) The unique identifier for the product associated with this signature; This key only exists if the product signature is known."
+   },
+   {
+    "name": "detected_products.vendor.name",
+    "type": "string",
+    "desc": "The vendor name."
+   },
+   {
+    "name": "detected_products.vendor.id",
+    "type": "number",
+    "desc": "(Optional) The unique identifier for the vendor of this product; This key only exists if the product signature is known."
+   },
+   {
+    "name": "detected_products.version",
+    "type": "string",
+    "desc": "The product version."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DiscoverProducts",
+  "name": "WAAPI_MID_DISCOVER_PRODUCTS",
+  "id": 100001
+ },
+ {
+  "brief": "Will determine if the product is currently providing real time protection. <br>If Windows SecurityCenter is enabled and the product reports to SecurityCenter then this method is implemented even if the product does not explicitly state that it is implemented.",
+  "out_params": [
+   {
+    "name": "enabled",
+    "type": "boolean",
+    "desc": "True if all forms of real time protection are enabled."
+   },
+   {
+    "name": "details",
+    "type": "object",
+    "desc": "Will contain a key for each form of protection, named by type and whether it was enabled."
+   },
+   {
+    "name": "details.antivirus",
+    "type": "boolean",
+    "desc": "(optional) Indicates if the RTP antivirus based protection is being provided. Will not be present if the RTP does not contain antivirus capabilities."
+   },
+   {
+    "name": "details.antispyware",
+    "type": "boolean",
+    "desc": "(optional) Indicates if the RTP antispyware based protection is being provided. Will not be present if the RTP does not contain antispyware capabilities."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetRealTimeProtectionState",
+  "name": "WAAPI_MID_GET_RTP_STATE",
+  "id": 1000
+ },
+ {
+  "brief": "Will get information about the AntiMalware definitions. Will retreive the time the defs were last updated, and (where available) the time the definitions were made available from the source. For convenience provides a boolean value to determine if the definitions are recent. <br>If Windows SecurityCenter is enabled and the product reports to SecurityCenter then this method is implemented even if the product does not explicitly state that it is implemented.",
+  "in_params": [
+   {
+    "name": "timeframe",
+    "type": "number",
+    "desc": "The timeframe in days used to determine if the update is recent, the default setting is 3."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "is_recent",
+    "type": "boolean",
+    "desc": "True if the source date, or last update are recent."
+   },
+   {
+    "name": "definitions",
+    "type": "array<object>",
+    "desc": "(optional)The array of information about the definitions."
+   },
+   {
+    "name": "definitions.name",
+    "type": "string",
+    "desc": "Name of component to which definitions belong. This key is not a general value, can be different for different products."
+   },
+   {
+    "name": "definitions.type",
+    "type": "string",
+    "desc": "Type of component to which definitions belong: could be 'antimalware', 'antivirus' or 'antispyware'."
+   },
+   {
+    "name": "definitions.version",
+    "type": "string",
+    "desc": "The version of the definitions if they are versioned."
+   },
+   {
+    "name": "definitions.engine_version",
+    "type": "string",
+    "desc": "The engine version if available and seperate from definition version."
+   },
+   {
+    "name": "definitions.last_update",
+    "type": "string",
+    "desc": "Returns the unix time for the time the definition was last obtained (GMT)."
+   },
+   {
+    "name": "definitions.source_time",
+    "type": "string",
+    "desc": "Returns the unix time for the time the product reports the definitions were made available (GMT)."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "name": "WAAPI_MID_GET_DEF_STATE",
+  "friendly_name": "GetDefinitionState",
+  "id": 1001
+ },
+ {
+  "brief": "Will get the most recent threat log and status.",
+  "out_params": [
+   {
+    "name": "last_threat_time",
+    "type": "string",
+    "desc": "Timestamp of last time a threat was found on the system, null if no threats have been found or times cannot be determined."
+   },
+   {
+    "name": "no_threats",
+    "type": "boolean",
+    "desc": "Returns true if the product indicates there are no unremediated threats on the system, if no evidence or determination of unremediated threats can be made it will return true."
+   },
+   {
+    "name": "threats",
+    "type": "array<object>",
+    "desc": "An array of information on the threats found on the system."
+   },
+   {
+    "name": "threats.threat_name",
+    "type": "string",
+    "desc": "The name of the threat found."
+   },
+   {
+    "name": "threats.path",
+    "type": "string",
+    "desc": "The file path of the file where the threat was detected."
+   },
+   {
+    "name": "threats.scan_time",
+    "type": "string",
+    "desc": "The time the threat was found in unix time (GMT)."
+   },
+   {
+    "name": "threats.remediation",
+    "type": "string",
+    "desc": "The type of remediation (none, cleaned, deleted, quarantined, or partial)."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetThreats",
+  "name": "WAAPI_MID_GET_THREATS",
+  "id": 1002
+ },
+ {
+  "brief": "Will begin an update of malware definitions. Returns success if the update was started successfully, but does not signify that an update succeeded.",
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "UpdateDefinitions",
+  "name": "WAAPI_MID_UPDATE_DEFINITIONS",
+  "id": 1003
+ },
+ {
+  "brief": "Will determine when the last malware scan occurred on the system.",
+  "in_params": [
+   {
+    "name": "scan_type",
+    "type": "string",
+    "desc": "(optional) The type of scan to get the time for: 'full', 'default' or 'path' (equivalent to the types in the Scan method)."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "scan_time",
+    "type": "string",
+    "desc": "The last scan time in unix time (GMT)."
+   },
+   {
+    "name": "scan_type",
+    "type": "string",
+    "desc": "The type of scan that the time is for: 'full', 'default', 'path' or 'unspecified' (in cases where the scan type could not be differentiated)."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetLastScanTime",
+  "name": "WAAPI_MID_GET_LAST_SCAN_TIME",
+  "id": 1004
+ },
+ {
+  "brief": "Will enable all possible forms of real time protection (this does not include firewall or antiphishing).",
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "EnableRTP",
+  "name": "WAAPI_MID_ENABLE_RTP",
+  "id": 1005
+ },
+ {
+  "brief": "Will perform a scan on the file, directory, or entire system. The scan will be performed synchronously in the case of file and folder scans and asynchronously for full scans, i.e. the scan will be executed and immediately return without waiting for the product.",
+  "in_params": [
+   {
+    "name": "scan_type",
+    "type": "string",
+    "desc": "'full' for full system scans, 'default' for a default scan (if defined) or 'path' for a scan using a system path."
+   },
+   {
+    "name": "path",
+    "type": "string",
+    "desc": "The full path to a file, or folder. Only used in the case where scan_type = 'path'."
+   },
+   {
+    "name": "clean",
+    "type": "boolean",
+    "desc": "Specifies whether an attempt should be made to clean threats detected during the scan. This is an attempt, but cleaning is not always possible."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "malware_found",
+    "type": "boolean",
+    "desc": "Returns true if the scan detected any malware. *NOTE*: 'malware_found' will be null in the case of a 'full' or 'default' scan, or if the clean operation could not be performed."
+   },
+   {
+    "name": "clean",
+    "type": "boolean",
+    "desc": "Indicates the state of the affected area after the scan. *NOTE*: 'clean' will be null in the case of a 'full' or 'default' scan, or if the clean operation could not be performed."
+   },
+   {
+    "name": "threats",
+    "type": "array<object>",
+    "desc": "(optional)An array of information on the threats found from this scan operation. Only used in the case where scan_type = 'path' and threats information is available."
+   },
+   {
+    "name": "threats.threat_name",
+    "type": "string",
+    "desc": "The name of the threat found."
+   },
+   {
+    "name": "threats.path",
+    "type": "string",
+    "desc": "The file path of the file where the threat was detected."
+   },
+   {
+    "name": "threats.scan_time",
+    "type": "string",
+    "desc": "The time the threat was found in unix time (GMT)."
+   },
+   {
+    "name": "threats.remediation",
+    "type": "string",
+    "desc": "The type of remediation (none, cleaned, deleted, quarantined, or partial)."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "Scan",
+  "name": "WAAPI_MID_SCAN",
+  "id": 1006
+ },
+ {
+  "brief": "Will determine the firewall is currently providing protection. <br>If Windows SecurityCenter is enabled and the product reports to SecurityCenter then this method is implemented even if the product does not explicitly state that it is implemented.",
+  "out_params": [
+   {
+    "name": "enabled",
+    "type": "boolean",
+    "desc": "True if firewall protection is enabled."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetFirewallState",
+  "name": "WAAPI_MID_GET_FIREWALL_STATE",
+  "id": 1007
+ },
+ {
+  "brief": "Will retrieve information on the locations that are backed up, the last time they were backed up and where the backups are kept.",
+  "out_params": [
+   {
+    "name": "last_backup_activity",
+    "type": "string",
+    "desc": "The last backup time as time (GMT)."
+   },
+   {
+    "name": "backups",
+    "type": "array<object>",
+    "desc": "An array of backup information."
+   },
+   {
+    "name": "backups.path",
+    "type": "string",
+    "desc": "(optional) The path on the system that is being backed up."
+   },
+   {
+    "name": "backups.time_started",
+    "type": "string",
+    "desc": "(optional) The start time of the backup in unix time (GMT)."
+   },
+   {
+    "name": "backups.time_ended",
+    "type": "string",
+    "desc": "(optional) The finish time of the backup in unix time (GMT)."
+   },
+   {
+    "name": "backups.type",
+    "type": "string",
+    "desc": "(optional) The type of backup that was performed: 'partial' or 'system'."
+   },
+   {
+    "name": "backups.device",
+    "type": "string",
+    "desc": "(optional) The device type of the backup: 'local', 'network', 'cloud', 'tape', 'disc'."
+   },
+   {
+    "name": "backups.status",
+    "type": "string",
+    "desc": "The state of the backup: 'success', 'in_progress', 'paused', 'failed', 'unknown'."
+   },
+   {
+    "name": "backups.destination",
+    "type": "string",
+    "desc": "(optional) The path on the system or the address depending on the 'device'."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetBackupState",
+  "name": "WAAPI_MID_GET_BACKUP_STATE",
+  "id": 1008
+ },
+ {
+  "brief": "Will determine what locations are currently encrypted. Directory paths will always end in 'backslash'",
+  "out_params": [
+   {
+    "name": "fully_encrypted",
+    "type": "boolean",
+    "desc": "Returns true if the entire encryptable file system is encrypted."
+   },
+   {
+    "name": "encryption_active",
+    "type": "boolean",
+    "desc": "Returns true if the product is actively being used for encryption."
+   },
+   {
+    "name": "locations",
+    "type": "array<object>",
+    "desc": "An array of information on encrypted locations."
+   },
+   {
+    "name": "locations.path",
+    "type": "string",
+    "desc": "The path to encrypted drive, folder or file."
+   },
+   {
+    "name": "locations.type",
+    "type": "string",
+    "desc": "The location type: 'physical', 'virtual', 'removable', 'directory', 'archive', 'file', 'unknown'."
+   },
+   {
+    "name": "locations.state",
+    "type": "string",
+    "desc": "The encryption state: 'unencrypted', 'encrypted', 'suspended', 'partial', 'unknown'."
+   },
+   {
+    "name": "locations.algorithm",
+    "type": "string",
+    "desc": "The type of encryption used: 'aes', 'rsa', 'blowfish', '3des'. Others options may be added in the future."
+   },
+   {
+    "name": "locations.strength",
+    "type": "number",
+    "desc": "The strength of encryption used. This is the bit-ness of the encryption, e.g. 128, 256, etc."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetEncryptionState",
+  "name": "WAAPI_MID_GET_ENCRYPTION_STATE",
+  "id": 1009
+ },
+ {
+  "brief": "Will determine if antiphishing protection is enabled.",
+  "out_params": [
+   {
+    "name": "enabled",
+    "type": "boolean",
+    "desc": "True if antiphishing protection is enabled."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetAntiphishingState",
+  "name": "WAAPI_MID_GET_ANTIPHISHING_STATE",
+  "id": 1010
+ },
+ {
+  "brief": "Determine if the given product is the default browser.",
+  "out_params": [
+   {
+    "name": "is_default",
+    "type": "boolean",
+    "desc": "True if the product is the default browser."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "IsDefaultBrowser",
+  "name": "WAAPI_MID_IS_DEFAULT_BROWSER",
+  "id": 1011
+ },
+ {
+  "brief": "Will determine if the patch management agent is enabled.",
+  "out_params": [
+   {
+    "name": "enabled",
+    "type": "boolean",
+    "desc": "True if the patch management agent is enabled."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetAgentState",
+  "name": "WAAPI_MID_GET_AGENT_STATE",
+  "id": 1012
+ },
+ {
+  "brief": "Will retrieve a list of reported missing patches.",
+  "out_params": [
+   {
+    "name": "patches",
+    "type": "array<object>",
+    "desc": "An array of missing patches detected for the product."
+   },
+   {
+    "name": "patches.title",
+    "type": "string",
+    "desc": "The title of a missing patch."
+   },
+   {
+    "name": "patches.description",
+    "type": "string",
+    "desc": "The description of a missing patch."
+   },
+   {
+    "name": "patches.product",
+    "type": "string",
+    "desc": "The product missing this patch."
+   },
+   {
+    "name": "patches.vendor",
+    "type": "string",
+    "desc": "(optional) The vendor of the product missing this patch."
+   },
+   {
+    "name": "patches.severity",
+    "type": "string",
+    "desc": "(optional) The severity of a missing patch: 'low', 'moderate', 'important', 'critical', 'unknown'."
+   },
+   {
+    "name": "patches.category",
+    "type": "string",
+    "desc": "(optional) The category of a missing patch : 'security_update', 'update_rollup', 'critical_update', 'update', 'driver', 'service_pack', 'unknown'."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetMissingPatches",
+  "name": "WAAPI_MID_GET_MISSING_PATCHES",
+  "id": 1013
+ },
+ {
+  "brief": "Will install given missing patches detected by the last call to GetMissingPatches.",
+  "in_params": [
+   {
+    "name": "patches",
+    "type": "array<object>",
+    "desc": "An array of missing patches to be installed."
+   },
+   {
+    "name": "patches.title",
+    "type": "string",
+    "desc": "The title of a missing patch, this value should be got from the return of GetMissingPatches."
+   },
+   {
+    "name": "patches.product",
+    "type": "string",
+    "desc": "The product a missing patch will be installed for, this value should be got from the return of GetMissingPatches."
+   },
+   {
+    "name": "patches.vendor",
+    "type": "string",
+    "desc": "(optional) The vendor of the product a missing patch will be installed for, this value should be got from the return of GetMissingPatches."
+   }
+  ],
+  "name": "WAAPI_MID_INSTALL_MISSING_PATCHES",
+  "friendly_name": "InstallMissingPatches",
+  "id": 1014
+ },
+ {
+  "brief": "Will download given missing patches detected by the last call to GetMissingPatches, keep it in OESIS Framework cache and can be reuse later in InstallMissingPatches.",
+  "in_params": [
+   {
+    "name": "threads",
+    "type": "number",
+    "desc": "The number of threads using to download patches, equal to number of patches can be downloaded at the same time. Default value = 4.",
+    "optional": true
+   },
+   {
+    "name": "patches",
+    "type": "array<object>",
+    "desc": "An array of missing patches to be downloaded.",
+    "optional": false
+   },
+   {
+    "name": "patches.title",
+    "type": "string",
+    "desc": "The title of a missing patch, this value should be got from the return of GetMissingPatches.",
+    "optional": false
+   },
+   {
+    "name": "patches.product",
+    "type": "string",
+    "desc": "The product a missing patch will be downloaded for, this value should be got from the return of GetMissingPatches.",
+    "optional": false
+   },
+   {
+    "name": "patches.vendor",
+    "type": "string",
+    "desc": "The vendor of the product a missing patch will be downloaded for, this value should be got from the return of GetMissingPatches.",
+    "optional": true
+   }
+  ],
+  "out_params": [
+   {
+    "name": "patches",
+    "type": "array<object>",
+    "desc": "An array of missing patches that input by user.",
+    "optional": false
+   },
+   {
+    "name": "patches.title",
+    "type": "string",
+    "desc": "The title of a patch.",
+    "optional": false
+   },
+   {
+    "name": "patches.product",
+    "type": "string",
+    "desc": "The product of this patch.",
+    "optional": false
+   },
+   {
+    "name": "patches.vendor",
+    "type": "string",
+    "desc": "The vendor of the product a missing patch. Only available if user input it in json_in.",
+    "optional": true
+   },
+   {
+    "name": "patches.state",
+    "type": "string",
+    "desc": "The state of a patch after this method completed. It can be: 'not_found' - if patch was not found in result of GetMissingPatches, 'download_failed' - if patch failed in download phase, 'cache_failed' - if patch was downloaded but can not move it to OESIS Framework cache location, 'downloaded' - patch was downloaded and cached successful.",
+    "values": [
+     "not_found",
+     "download_failed",
+     "cache_failed",
+     "downloaded"
+    ],
+    "optional": false
+   }
+  ],
+  "returns": "The results of this function are determined by the error code returned by the call. If there is no patch was installed, this method will return WAAPI_OK_FALSE, if all patches was download successful, it will return WAAPI_OK, and it will return WAAPI_PARTIAL_SUCCESS if this have both failed and success patch. For detail state of each patch, check patches.state in results.",
+  "name": "WAAPI_MID_DOWNLOAD_MISSING_PATCHES",
+  "friendly_name": "DownloadMissingPatches",
+  "id": 1016
+ },
+ {
+  "brief": "Will enable or disable the firewall protection state.",
+  "in_params": [
+   {
+    "name": "operation",
+    "type": "string",
+    "desc": "The operation to be done. Should be 'enable' or 'disable'."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "SetFirewallState",
+  "name": "WAAPI_MID_SET_FIREWALL_STATE",
+  "id": 1015
+ },
+ {
+  "brief": "Will retrieve all available virtual machines for this product",
+  "out_params": [
+   {
+    "name": "virtual_machines",
+    "type": "array<object>",
+    "desc": "An array of avaible virtual machines for this product"
+   },
+   {
+    "name": "virtual_machines.vm_id",
+    "type": "number",
+    "desc": "a number id assigned by OESIS Framework V4"
+   },
+   {
+    "name": "virtual_machines.vm_name",
+    "type": "string",
+    "desc": "name of the virtual machine"
+   },
+   {
+    "name": "virtual_machines.path",
+    "type": "string",
+    "desc": "path of the virtual machine"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetAvailableVMs",
+  "name": "WAAPI_MID_GET_AVAILABLE_VMS",
+  "id": 1017
+ },
+ {
+  "brief": "Will retrieve all snapshot for a virtual machine.",
+  "in_params": [
+   {
+    "name": "vm_name",
+    "type": "string",
+    "desc": "virtual machine name"
+   },
+   {
+    "name": "vm_path",
+    "type": "string",
+    "desc": "virtual machine path"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "snapshots",
+    "type": "array<object>",
+    "desc": "An array of avaible snapshot for the virtual machine of this product"
+   },
+   {
+    "name": "snapshots.snapshot_name",
+    "type": "string",
+    "desc": "name of one snapshot"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "ListSnapshots",
+  "name": "WAAPI_MID_LIST_SNAPSHOTS",
+  "id": 1018
+ },
+ {
+  "brief": "Will do the requested operation to a virtual machine.",
+  "in_params": [
+   {
+    "name": "vm_name",
+    "type": "string",
+    "desc": "virtual machine name"
+   },
+   {
+    "name": "vm_path",
+    "type": "string",
+    "desc": "virtual machine path"
+   },
+   {
+    "name": "action",
+    "type": "string",
+    "desc": "the action to be done. Could be: run, shut_down, suspend."
+   },
+   {
+    "name": "attempt_synchronize",
+    "type": "boolean",
+    "desc": "tells the API to attempt synchronize call or not."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "ManageVM",
+  "name": "WAAPI_MID_MANAGE_VM",
+  "id": 1019
+ },
+ {
+  "brief": "Will do the requested query the state of a vm",
+  "in_params": [
+   {
+    "name": "vm_name",
+    "type": "string",
+    "desc": "virtual machine name"
+   },
+   {
+    "name": "vm_path",
+    "type": "string",
+    "desc": "virtual machine path"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "state",
+    "type": "string",
+    "desc": "the state of a virtual machine after the action. could be: running, suspended, shutdown."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetVMState",
+  "name": "WAAPI_MID_GET_VM_STATE",
+  "id": 1020
+ },
+ {
+  "brief": "Will turn on or off the patch management agent.",
+  "in_params": [
+   {
+    "name": "operation",
+    "type": "string",
+    "desc": "The operation to be done. Should be 'enable' or 'disable'."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "SetAgentState",
+  "name": "WAAPI_MID_SET_AGENT_STATE",
+  "id": 1021
+ },
+ {
+  "brief": "Will retrieve a list of plugins for the product.",
+  "out_params": [
+   {
+    "name": "plugins",
+    "type": "array<object>",
+    "desc": "An array of plugin objects detected for the product."
+   },
+   {
+    "name": "plugins.id",
+    "type": "number",
+    "desc": "(optional) A unique identifier for the plugin."
+   },
+   {
+    "name": "plugins.name",
+    "type": "string",
+    "desc": "The name of the plugin."
+   },
+   {
+    "name": "plugins.version",
+    "type": "string",
+    "desc": "The version for the plugin."
+   },
+   {
+    "name": "plugins.type",
+    "type": "string",
+    "desc": "The type of plugin. This will generally be 'extension' or 'toolbar', but other types may be added."
+   },
+   {
+    "name": "plugins.details",
+    "type": "object",
+    "desc": "(optional) An object with additional details related to the plugin. This information will vary on a per product basis."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_PLUGINS",
+  "friendly_name": "GetPlugins",
+  "id": 2000
+ },
+ {
+  "brief": "Uninstall the product.",
+  "in_params": [
+   {
+    "name": "type",
+    "type": "string",
+    "desc": "'native' for uninstalls using the native uninstaller or 'auto' for managed uninstalls."
+   },
+   {
+    "name": "plugin",
+    "type": "object",
+    "desc": "(optional) A json object string, which is an entry in the 'plugins' array returned from the GetPlugins method call on the same product. This will instead uninstall the specified plugin for the product, rather than the product itself. NOTE: this parameter is ignored when type does not equal 'auto'."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_UNINSTALL",
+  "friendly_name": "Uninstall",
+  "id": 40000
+ },
+ {
+  "brief": "Will retrieve computer model and manufacturer.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "model",
+    "type": "string",
+    "desc": "The computer model."
+   },
+   {
+    "name": "manufacturer",
+    "type": "string",
+    "desc": "The computer manufacturer."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetPCModel",
+  "name": "WAAPI_MID_GET_PC_MODEL",
+  "id": 30001
+ },
+ {
+  "brief": "Will retrieve CPU and memory parameters.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "cpu",
+    "type": "object",
+    "desc": "Collection of CPU attributes"
+   },
+   {
+    "name": "cpu.model",
+    "type": "string",
+    "desc": "The CPU model."
+   },
+   {
+    "name": "cpu.max_speed_mhz",
+    "type": "number",
+    "desc": "The CPU maximum speed, mhz."
+   },
+   {
+    "name": "memory",
+    "type": "object",
+    "desc": "Collection of memory (RAM) attributes"
+   },
+   {
+    "name": "memory.total_memory_mb",
+    "type": "number",
+    "desc": "The memory size, mb."
+   },
+   {
+    "name": "memory.memory_speed_mhz",
+    "type": "number",
+    "desc": "(optional) The memory maximum speed, mhz."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetCpuAndRamInfo",
+  "name": "WAAPI_MID_GET_PC_CPU_RAM",
+  "id": 30002
+ },
+ {
+  "brief": "Will retrieve list of installed hardware.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "video_cards",
+    "type": "array<string>",
+    "desc": "Model names of installed video adapters."
+   },
+   {
+    "name": "network_adapters",
+    "type": "array<object>",
+    "desc": "An array of information on installed network adapters."
+   },
+   {
+    "name": "network_adapters.description",
+    "type": "string",
+    "desc": "Model name of installed network adapter."
+   },
+   {
+    "name": "network_adapters.adapter_enabled",
+    "type": "boolean",
+    "desc": "Indicates whether the adapter is enabled or not."
+   },
+   {
+    "name": "network_adapters.media_state",
+    "type": "string",
+    "desc": "State of the network adapter connection to the network: 'disconnected', 'connecting', 'connected', 'disconnecting', hardware_not_present', 'hardware_disabled', 'hardware_malfunction', 'media_disconnected', 'authenticating', authentication_succeeded', 'authentication_failed', 'invalid_address', 'credentials_required'"
+   },
+   {
+    "name": "network_adapters.physical_address",
+    "type": "string",
+    "desc": "Media Access Control (MAC) address of the network adapter."
+   },
+   {
+    "name": "network_adapters.ipv4_addresses",
+    "type": "array<string>",
+    "desc": "Array of IPv4 addresses associated with the current network adapter."
+   },
+   {
+    "name": "network_adapters.ipv6_addresses",
+    "type": "array<string>",
+    "desc": "Array of IPv6 addresses associated with the current network adapter."
+   },
+   {
+    "name": "network_adapters.dhcp_enabled",
+    "type": "boolean",
+    "desc": "DHCP enabled state of installed network adapter."
+   },
+   {
+    "name": "network_adapters.subnet_masks",
+    "type": "array<string>",
+    "desc": "Array of all of the subnet masks associated with the current network adapter."
+   },
+   {
+    "name": "network_adapters.dhcp_lease_obtained",
+    "type": "string",
+    "desc": "(Optional)The timestamp when the lease was obtained for the IP address assigned to the computer by the DHCP server."
+   },
+   {
+    "name": "network_adapters.dhcp_lease_expires",
+    "type": "string",
+    "desc": "(Optional)The expiration timestamp for a leased IP address that was assigned to the computer by the DHCP server."
+   },
+   {
+    "name": "network_adapters.dhcp_server_address",
+    "type": "string",
+    "desc": "(Optional)IP address of the dynamic host configuration protocol (DHCP) server."
+   },
+   {
+    "name": "network_adapters.default_gateways",
+    "type": "array<string>",
+    "desc": "(Optional)Array of IP addresses of default gateways that the computer system uses."
+   },
+   {
+    "name": "network_adapters.dns_server_addresses",
+    "type": "array<string>",
+    "desc": "(Optional)Array of server IP addresses to be used in querying for DNS servers."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetPCComponents",
+  "name": "WAAPI_MID_GET_PC_COMPONENTS",
+  "id": 30003
+ },
+ {
+  "brief": "Will retrieve total and free disk space.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "disk_space",
+    "type": "object",
+    "desc": "Contains space information about the current disk."
+   },
+   {
+    "name": "disk_space.total_size_mb",
+    "type": "number",
+    "desc": "Total amount of disk space on all mounted partitions, mb."
+   },
+   {
+    "name": "disk_space.free_space_size_mb",
+    "type": "number",
+    "desc": "Total amount of free disk space on all mounted partitions, mb."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetDiskSpace",
+  "name": "WAAPI_MID_GET_PC_DISK_SPACE",
+  "id": 30004
+ },
+ {
+  "brief": "Will return if the device is password protected.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "protected",
+    "type": "boolean",
+    "desc": "The password protection state of this device."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetDevicePasswordProtectionState",
+  "name": "WAAPI_MID_GET_DEVICE_PASSWORD_PROTECTION_STATE",
+  "id": 30005
+ },
+ {
+  "brief": "Will determine whether the current device is a virtual machine",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "is_virtual",
+    "type": "boolean",
+    "desc": "True if currently running machine is virtual"
+   },
+   {
+    "name": "details",
+    "type": "object",
+    "desc": "(Optional) Object containing detailed virtual machine information."
+   },
+   {
+    "name": "details.manufacturer",
+    "type": "string",
+    "desc": "(Optional) Virtual machine host software manufacturer."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "IsCurrentDeviceVirtual",
+  "name": "WAAPI_MID_IS_CURRENT_DEVICE_VIRTUAL",
+  "id": 30006
+ },
+ {
+  "brief": "Will download latest version of product or return download information based on input parameters.",
+  "in_params": [
+   {
+    "name": "signature",
+    "type": "number",
+    "desc": "The unique identifier for the product signature to get latest installer"
+   },
+   {
+    "name": "path",
+    "type": "string",
+    "desc": "Directory to save the installer. Installer name will be the same as downloaded from vendor's website, with space get replaced by '_' character"
+   },
+   {
+    "name": "download",
+    "type": "number",
+    "desc": "(Optional) Value 1 will download the installer; value 0 will only return URL to the installer. Default is 0"
+   },
+   {
+    "name": "language",
+    "type": "string",
+    "desc": "(Optional) Language code to use for the product to install. Note that if the installer file does not allow selecting language then this field is ignored. If the installer allows setting language but the specified language is not supported then the default language of the product is used."
+   },
+   {
+    "name": "architecture",
+    "type": "string",
+    "desc": "(Optional) Architecture of product to install ('32-bit' or '64-bit'). Note that if the installer file does not allow selecting architecture then this field is ignored. If the installer allows setting architecture this field is not specified then Operating System's architecture is used."
+   }
+  ],
+  "out_params": [],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetLatestInstaller",
+  "name": "WAAPI_MID_GET_LATEST_INSTALLER",
+  "id": 50300
+ },
+ {
+  "brief": "Will install product based on installer file and input parameters.",
+  "in_params": [
+   {
+    "name": "signature",
+    "type": "number",
+    "desc": "The unique identifier for a product signature corresponding to the installer"
+   },
+   {
+    "name": "path",
+    "type": "string",
+    "desc": "Path to the installer file"
+   },
+   {
+    "name": "force_close",
+    "type": "number",
+    "desc": "(Optional) Value 0 will not force blocking processes to be closed and will return list of blocking processes, value 1 will try to close blocking processes and return list of blocking processes. Default is 0"
+   },
+   {
+    "name": "language",
+    "type": "string",
+    "desc": "(Optional) Language code to use for the product to install. Note that if the installer file does not allow selecting language then this field is ignored. If the installer allows setting language but the specified language is not supported then the default language of the product is used."
+   },
+   {
+    "name": "architecture",
+    "type": "string",
+    "desc": "(Optional) Architecture of product to install ('32-bit' or '64-bit'). Note that if the installer file does not allow selecting architecture then this field is ignored. If the installer allows setting architecture this field is not specified then Operating System's architecture is used."
+   }
+  ],
+  "out_params": [],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "InstallFromFiles",
+  "name": "WAAPI_MID_INSTALL_FROM_FILES",
+  "id": 50301
+ },
+ {
+  "brief": "Will query if product updates exist along with information on the current patch level of the product.",
+  "in_params": [
+   {
+    "name": "tolerance",
+    "type": "number",
+    "desc": "(Optional) A tolerance factor that can be used to loosen the 'is_current' metric. The default tolerance value is '1'."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "is_current",
+    "type": "boolean",
+    "desc": "True if this product's patch level is current, defaults to true."
+   },
+   {
+    "name": "details",
+    "type": "object",
+    "desc": "Object containing detailed patch information."
+   },
+   {
+    "name": "details.feed_id",
+    "type": "number",
+    "desc": "The remote feed ID used to determine patch level."
+   },
+   {
+    "name": "details.count_behind",
+    "type": "number",
+    "desc": "The number of patches behind of the installed product."
+   },
+   {
+    "name": "details.version",
+    "type": "string",
+    "desc": "The current version of the product in the remote feed."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetProductPatchLevel",
+  "name": "WAAPI_MID_GET_PRODUCT_PATCH_LEVEL",
+  "id": 50500
+ },
+ {
+  "brief": "Will query if product vulnerabilities exist along with severity and related information.",
+  "in_params": [
+   {
+    "name": "offline",
+    "type": "boolean",
+    "desc": "(Optional) Whether to use offline (local) query. Requires previous input of offline database for query. Default value is false."
+   }
+  ],
+  "out_params": [
+   {
+    "desc": "Indicates whether any vulnerabilities have been associated with the particular product",
+    "name": "has_vulnerability",
+    "optional": false,
+    "type": "boolean"
+   },
+   {
+    "desc": "String description of Severity level: 'low', 'moderate', 'important', 'critical', 'not_available', 'unknown'.",
+    "name": "severity",
+    "optional": false,
+    "type": "string",
+    "values": [
+     "low",
+     "moderate",
+     "important",
+     "critical",
+     "not_available",
+     "unknown"
+    ]
+   },
+   {
+    "desc": "A list of CVEs associated with the hash.",
+    "name": "cves",
+    "optional": true,
+    "type": "array<object>"
+   },
+   {
+    "desc": "An OPSWAT identifier for the vulnerability.",
+    "name": "cves.static_id",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "name": "cves.cve",
+    "desc": "A CVE identifier string.",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "String description of Severity level: 'low', 'moderate', 'important', 'critical', 'not_available', 'unknown'.",
+    "name": "cves.severity",
+    "optional": false,
+    "type": "string",
+    "values": [
+     "low",
+     "moderate",
+     "important",
+     "critical",
+     "not_available",
+     "unknown"
+    ]
+   },
+   {
+    "desc": "A 5 point scale numerical description of Severity level with 5 being greatest and 0 being unknown.",
+    "name": "cves.severity_index",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "A text description of the specific vulnerability.",
+    "name": "cves.description",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A set of optional vulnerability details.",
+    "name": "cves.details",
+    "optional": false,
+    "type": "object"
+   },
+   {
+    "desc": "A CWE group identification string.",
+    "name": "cves.details.cwe",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "An epoch timestamp indicating source publishing time.",
+    "name": "cves.details.published_epoch",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "An epoch timestamp indicating source last update time.",
+    "name": "cves.details.last_modified_epoch",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "An array of external reference links and their releated information.",
+    "name": "cves.details.references",
+    "optional": false,
+    "type": "array<object>"
+   },
+   {
+    "desc": "A reference URL.",
+    "name": "cves.details.references.url",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A security protection descriptor.",
+    "name": "cves.details.security_protection",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A set of CVSS 2.0 severity information.",
+    "name": "cves.details.cvss_2_0",
+    "optional": true,
+    "type": "object"
+   },
+   {
+    "desc": "A CVSS 2.0 10-point severity score.",
+    "name": "cves.details.cvss_2_0.score",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 access-vector descriptor.",
+    "name": "cves.details.cvss_2_0.access_vector",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 access-complexity descriptor.",
+    "name": "cves.details.cvss_2_0.access_complexity",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 authentication descriptor.",
+    "name": "cves.details.cvss_2_0.authentication",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 confidentiality impact descriptor.",
+    "name": "cves.details.cvss_2_0.confidentiality_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 integrity impact descriptor.",
+    "name": "cves.details.cvss_2_0.integrity_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 availability impact descriptor.",
+    "name": "cves.details.cvss_2_0.availability_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 2.0 source descriptor.",
+    "name": "cves.details.cvss_2_0.source",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "The timestamp the CVSS 2.0 was generated.",
+    "name": "cves.details.cvss_2_0.generated_on_epoch",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "A set of CVSS 3.0 severity information.",
+    "name": "cves.details.cvss_3_0",
+    "optional": true,
+    "type": "object"
+   },
+   {
+    "desc": "A CVSS 3.0 impact score.",
+    "name": "cves.details.cvss_3_0.impact_score",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 vector string.",
+    "name": "cves.details.cvss_3_0.vector_string",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 attack vector.",
+    "name": "cves.details.cvss_3_0.attack_vector",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 attack complexity descriptor.",
+    "name": "cves.details.cvss_3_0.attack_complexity",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 privileges descriptor.",
+    "name": "cves.details.cvss_3_0.privileges_required",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 scope.",
+    "name": "cves.details.cvss_3_0.scope",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 confidentiality impact.",
+    "name": "cves.details.cvss_3_0.confidentiality_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 integrity impact.",
+    "name": "cves.details.cvss_3_0.integrity_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 availability impact.",
+    "name": "cves.details.cvss_3_0.availability_impact",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 base score.",
+    "name": "cves.details.cvss_3_0.base_score",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 base severity descriptor.",
+    "name": "cves.details.cvss_3_0.base_severity",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "A CVSS 3.0 exploitability score.",
+    "name": "cves.details.cvss_3_0.exploitability_score",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "An array of OPSWAT detectable products relating to the vulnerability.",
+    "name": "cves.details.opswat_products_info",
+    "optional": true,
+    "type": "array<object>"
+   },
+   {
+    "desc": "Description of a product relating to the vulnerability.",
+    "name": "cves.details.opswat_products_info.product",
+    "optional": false,
+    "type": "object"
+   },
+   {
+    "desc": "Product identifier.",
+    "name": "cves.details.opswat_products_info.product.id",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "Product name.",
+    "name": "cves.details.opswat_products_info.product.name",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "Description of the vendor of the product.",
+    "name": "cves.details.opswat_products_info.vendor",
+    "optional": false,
+    "type": "object"
+   },
+   {
+    "desc": "Vendor identification.",
+    "name": "cves.details.opswat_products_info.vendor.id",
+    "optional": false,
+    "type": "number"
+   },
+   {
+    "desc": "Vendor name.",
+    "name": "cves.details.opswat_products_info.vendor.name",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "An array of product's version ranges that are related to the vulnerability.",
+    "name": "cves.details.opswat_products_info.ranges",
+    "optional": false,
+    "type": "array<object>"
+   },
+   {
+    "desc": "The first version of the range.",
+    "name": "cves.details.opswat_products_info.ranges.start",
+    "optional": false,
+    "type": "string"
+   },
+   {
+    "desc": "The final version of the range, inclusively.",
+    "name": "cves.details.opswat_products_info.ranges.limit",
+    "optional": false,
+    "type": "string"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetProductVulnerability",
+  "name": "WAAPI_MID_GET_PRODUCT_VULNERABILITY",
+  "id": 50505
+ },
+ {
+  "brief": "Will query source feeds for information on whether Antimalware definitions are up to date. Generally for metrics, 1+ indicates up to date, -1 indicates old",
+  "in_params": [
+   {
+    "name": "tolerance",
+    "type": "number",
+    "desc": "(Optional) A tolerance factor that can be used to loosen the 'is_current' metric. The default tolerance value is '1'."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "is_current",
+    "type": "boolean",
+    "desc": "True if this product's antimalware defintions are current."
+   },
+   {
+    "name": "details.feed_id",
+    "type": "number",
+    "desc": "The remote feed ID used to determine definition currency."
+   },
+   {
+    "name": "details.count_behind",
+    "type": "number",
+    "desc": "The number of definitions behind of the installed antimalware."
+   },
+   {
+    "name": "details.def_date",
+    "type": "string",
+    "desc": "The current definition date in the remote feed."
+   },
+   {
+    "name": "details.def_version",
+    "type": "string",
+    "desc": "The current definition version in the remote feed."
+   },
+   {
+    "name": "details.engine_version",
+    "type": "string",
+    "desc": "The current engine version in the remote feed."
+   },
+   {
+    "name": "details.def_signature",
+    "type": "string",
+    "desc": "The current definition signature in the remote feed."
+   },
+   {
+    "name": "details.metrics.basic",
+    "type": "number",
+    "desc": "A simple metric for determining if definitions are up to date. 1+ indicates up to date."
+   },
+   {
+    "name": "details.metrics.strict",
+    "type": "number",
+    "desc": "A strict metric for determing if definitions are up to date. 1+ indicates up to date."
+   },
+   {
+    "name": "details.metrics.engine_latest",
+    "type": "number",
+    "desc": "Indicates whether the engine is the latest version. 1+ indicates recent."
+   },
+   {
+    "name": "details.metrics.date_latest",
+    "type": "number",
+    "desc": "Indicates whether the definition date is the latest. 1+ indicates recent."
+   },
+   {
+    "name": "details.metrics.version_latest",
+    "type": "number",
+    "desc": "Indicates whether the definition version is the latest. 1+ indicates recent."
+   },
+   {
+    "name": "details.metrics.version_age",
+    "type": "number",
+    "desc": "Indicates if the definition version is recent. 1+ indicates recent."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DefinitionsSourceCheck",
+  "name": "WAAPI_MID_DEFINITIONS_SOURCE_CHECK",
+  "id": 50501
+ },
+ {
+  "brief": "Will query if product may be defunct (that is is no longer being actively supported with bug fixes and vulnerability fixes).",
+  "out_params": [
+   {
+    "name": "is_defunct",
+    "type": "boolean",
+    "desc": "True if this product is known to be no longer actively supported with patches, fixes and updates."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "IsDefunct",
+  "name": "WAAPI_MID_IS_DEFUNCT",
+  "id": 50502
+ },
+ {
+  "brief": "Will query for remediation information for the product.",
+  "out_params": [
+   {
+    "name": "remediation_link",
+    "type": "string",
+    "desc": "A link where product updates or patches can be obtained."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetRemediations",
+  "name": "WAAPI_MID_GET_REMEDIATIONS",
+  "id": 50503
+ },
+ {
+  "brief": "Examines the operating system patch level and queries if it is up to date.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "tolerance",
+    "type": "number",
+    "desc": "(Optional) A tolerance factor that can be used to loosen the 'is_current' metric. The default tolerance value is '1'."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "is_current",
+    "type": "boolean",
+    "desc": "True if the system is up to date."
+   },
+   {
+    "name": "details.feed_id",
+    "type": "number",
+    "desc": "The remote feed ID used to determine patch level."
+   },
+   {
+    "name": "details.count_behind",
+    "type": "number",
+    "desc": "The number of patchs behind of the os."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetSystemPatchLevel",
+  "name": "WAAPI_MID_GET_SYSTEM_PATCH_LEVEL",
+  "id": 50550
+ },
+ {
+  "brief": "Will start/stop/restart/show running status of the kernel device driver (WaDriver). Requires administrative privileges.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "operation",
+    "type": "string",
+    "desc": "Verb that decsribes which operation to perform. Possible values are: 'start', 'stop', 'restart', 'show_state', 'uninstall'"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "running",
+    "type": "boolean",
+    "desc": "True if driver is running - will only be returned if 'operation' is 'show_state'"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "ManageDriver",
+  "name": "WAAPI_MID_MANAGE_DRIVER",
+  "id": 29001
+ },
+ {
+  "brief": "Will determine if directory (name of which is passed as input parameter) is encrypted. ManageDriver method with verb 'start' must be called prior to calling this method. Requires administrative privileges.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "path",
+    "type": "string",
+    "desc": "Path name of directory to be checked for encryption."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "encryption_active",
+    "type": "boolean",
+    "desc": "True if directory is encrypted."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "QueryDriverForEncryptionState",
+  "name": "WAAPI_MID_QUERY_DRIVER_FOR_ENCRYPTION_STATE",
+  "id": 29002
+ },
+ {
+  "brief": "Will copy a file. The file can be locked (by Windows) or user might not have access to it.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "path_existing",
+    "type": "string",
+    "desc": "Path name of file to be copied."
+   },
+   {
+    "name": "path_new",
+    "type": "string",
+    "desc": "Path name of destination file. It must not exist."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "UseDriverToForceCopyFile",
+  "name": "WAAPI_MID_DRIVER_FORCE_COPY_FILE",
+  "id": 29003
+ },
+ {
+  "brief": "Will delete a file. The file can be locked (by Windows) or user might not have access to it.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "path",
+    "type": "string",
+    "desc": "Path name of file to be deleted."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "UseDriverToForceDeleteFile",
+  "name": "WAAPI_MID_DRIVER_FORCE_DELETE_FILE",
+  "id": 29004
+ },
+ {
+  "brief": "Will return list of files and sub-directories in specified directory (non-recursive). The directory can be on a blocked volume. Requires administrative privileges.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "target_path",
+    "type": "string",
+    "desc": "Path name of directory to list contents."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "file_structure",
+    "type": "array<object>",
+    "desc": "Contents of target directory (list of files and sub-directories)."
+   },
+   {
+    "name": "file_structure.name",
+    "type": "string",
+    "desc": "File or directory name."
+   },
+   {
+    "name": "file_structure.type",
+    "type": "string",
+    "desc": "Can be: 'file' or 'directory'."
+   },
+   {
+    "name": "file_structure.last_modified_time",
+    "type": "number",
+    "desc": "Last modification timestamp."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "QueryDriverForFileSystem",
+  "name": "WAAPI_MID_DRIVER_QUERY_FILESYSTEM",
+  "id": 29005
+ },
+ {
+  "brief": "Will block/unblock access to specified USB storage volume or to all such volumes. Requires administrative privileges.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "operation",
+    "type": "string",
+    "desc": "Verb that decsribes which operation to perform. Possible values are: 'block_access', 'unblock_access'"
+   },
+   {
+    "name": "target_volume",
+    "type": "string",
+    "desc": "Optional. Target volume name, e.g. 'F:'. If this parameter is present, the above operation will be applied only to that volume. Otherwise, it will be applied to all USB volumes."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "UseDriverToManageUSBDevice",
+  "name": "WAAPI_MID_MANAGE_USB_DEVICE",
+  "id": 29006
+ },
+ {
+  "brief": "Configures the diagnostic module. When a setup call is made when the module is at any state where data is loaded, such as after collecting the base snapshot, or waiting for an after diff, it will clear the in-memory data and prepare for a new collection state as if no other collection or cache loads had been made.",
+  "in_params": [
+   {
+    "name": "configs",
+    "type": "object",
+    "desc": "Configuration settings."
+   },
+   {
+    "name": "configs.collect_file",
+    "type": "object",
+    "desc": "Configuration object for file collection."
+   },
+   {
+    "name": "configs.collect_file.enabled",
+    "type": "boolean",
+    "desc": "Enables this configuration."
+   },
+   {
+    "name": "configs.collect_file.default_paths",
+    "type": "string",
+    "desc": "Use default path values. Additional paths may still be included using the 'user_paths' array."
+   },
+   {
+    "name": "configs.collect_file.user_paths",
+    "type": "array<string>",
+    "desc": "Additional directory paths to include in the collection."
+   },
+   {
+    "name": "configs.collect_file.exclude",
+    "type": "object",
+    "desc": "Defines whether to exclude specific file types from the collections, e.g. 'txt', 'xml', 'png', 'jpg', 'bmp', etc..."
+   },
+   {
+    "name": "configs.collect_file.include.&lt;name&gt;",
+    "type": "boolean",
+    "desc": "The file extension is the key name and the value is whether or not it should be excluded."
+   },
+   {
+    "name": "configs.collect_file.timestamp",
+    "type": "boolean",
+    "desc": "Include timestamps in the collected data."
+   },
+   {
+    "name": "configs.collect_file.shortcut",
+    "type": "boolean",
+    "desc": "Include shortcuts in the collected data."
+   },
+   {
+    "name": "configs.collect_registry",
+    "type": "object",
+    "desc": "Configuration object for registry collection."
+   },
+   {
+    "name": "configs.collect_registry.enabled",
+    "type": "boolean",
+    "desc": "Enables this configuration."
+   },
+   {
+    "name": "configs.collect_registry.default_paths",
+    "type": "boolean",
+    "desc": "Use default path values. Additional paths may still be included using the 'user_paths' array."
+   },
+   {
+    "name": "configs.collect_registry.user_paths",
+    "type": "array<string>",
+    "desc": "Additional registry key locations to include in the collection."
+   },
+   {
+    "name": "configs.collect_registry.user_paths.hive",
+    "type": "string",
+    "desc": "Abbreviated identifier for hive being collected i.e. HKLM"
+   },
+   {
+    "name": "configs.collect_registry.user_paths.key",
+    "type": "string",
+    "desc": "Path for the key to collect."
+   },
+   {
+    "name": "configs.collect_process",
+    "type": "object",
+    "desc": "Configuration object for process collection."
+   },
+   {
+    "name": "configs.collect_process.enabled",
+    "type": "boolean",
+    "desc": "Enables this configuration."
+   },
+   {
+    "name": "configs.collect_service",
+    "type": "object",
+    "desc": "Configuration object for service collection."
+   },
+   {
+    "name": "configs.collect_service.enabled",
+    "type": "boolean",
+    "desc": "Enables this configuration."
+   },
+   {
+    "name": "configs.collect_wmi",
+    "type": "object",
+    "desc": "Configuration object for wmi collection."
+   },
+   {
+    "name": "configs.collect_wmi.enabled",
+    "type": "boolean",
+    "desc": "Enables this configuration."
+   },
+   {
+    "name": "configs.cache",
+    "type": "string",
+    "desc": "Configure the path for cache files, defaults to the data directory path from the waapi setup call."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "CollectionSetup",
+  "name": "WAAPI_MID_SETUP_COLLECTOR",
+  "id": 60001
+ },
+ {
+  "brief": "Configures the diagnostic module.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "cache",
+    "type": "boolean",
+    "desc": "Specifies whether to cache the collection to disk."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "CollectBase",
+  "name": "WAAPI_MID_COLLECT_BASE",
+  "id": 60002
+ },
+ {
+  "brief": "This call finds the difference between the current machine state, and the base collection. If this is a new install ('signature') type collection, there needs to be a collection of running applications. The running applications found will be returned in a list, with id's and names so that a client can provide the information back to the user, and use the id to reference the selection later, in the 'GetDifference' call. These ids are temporary references, and DO NOT correspond to v4 signature id's.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "type",
+    "type": "string",
+    "desc": "The type of collection: 'signature' (for new product installs), 'added' (to see what was added), 'modified' (to see what was changed)"
+   },
+   {
+    "name": "from_cache",
+    "type": "boolean",
+    "desc": "Specifies whether to use the cache on disk as a base collection."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "list_applications",
+    "type": "array<object>",
+    "desc": "An array of active applications, used to select which application to associate with the collection"
+   },
+   {
+    "name": "list_applications.title",
+    "type": "string",
+    "desc": "The title of the application window."
+   },
+   {
+    "name": "list_applications.id",
+    "type": "number",
+    "desc": "Relative index into list of found applications, which is stored until CollectChanges is run again."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "CollectChanges",
+  "name": "WAAPI_MID_COLLECT_CHANGES",
+  "id": 60003
+ },
+ {
+  "brief": "This call retrieves the stored difference from the CollectChanges call. It will output an encrypted file in a directory according to the location set in the setup call, or will default to the data directory set in the core setup call.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "application_selection",
+    "type": "number",
+    "desc": "Associates the application with this collection, only applicable if type is 'signature'"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetDifference",
+  "name": "WAAPI_MID_GET_DIFFERENCE",
+  "id": 60004
+ },
+ {
+  "brief": "Will retrieve a list of cookies on all profiles for a given browser.",
+  "out_params": [
+   {
+    "name": "cookies",
+    "type": "array<object>",
+    "desc": "An array of cookies objects for all profiles on an given browser. Returns null if the cookie does not exist."
+   },
+   {
+    "name": "cookies.cookie_name",
+    "type": "string",
+    "desc": "The name of the cookie."
+   },
+   {
+    "name": "cookies.cookie_value",
+    "type": "string",
+    "desc": "The value of the cookie."
+   },
+   {
+    "name": "cookies.cookie_expire_time",
+    "type": "string",
+    "desc": "The expiration time of the cookie in unix time (GMT)."
+   },
+   {
+    "name": "cookies.cookie_url",
+    "type": "string",
+    "desc": "The URL of the cookie."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetCookies",
+  "name": "WAAPI_MID_GET_COOKIE",
+  "id": 70001
+ },
+ {
+  "brief": "Will set a list of cookies on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "cookies",
+    "type": "array<object>",
+    "desc": "An array of cookies objects to set for all profiles on an given browser."
+   },
+   {
+    "name": "cookies.cookie_name",
+    "type": "string",
+    "desc": "The name of the cookie."
+   },
+   {
+    "name": "cookies.cookie_value",
+    "type": "string",
+    "desc": "The value of the cookie."
+   },
+   {
+    "name": "cookies.cookie_expire_time",
+    "type": "string",
+    "desc": "The expiration time of the cookie in unix time (GMT)."
+   },
+   {
+    "name": "cookies.cookie_url",
+    "type": "string",
+    "desc": "The URL of the cookie."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "SetCookies",
+  "name": "WAAPI_MID_SET_COOKIE",
+  "id": 70002
+ },
+ {
+  "brief": "Will delete cookies on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "filter",
+    "type": "object",
+    "desc": "A filter object for deleting cookies."
+   },
+   {
+    "name": "filter.start_time",
+    "type": "string",
+    "desc": "The filter starting time in unix time (GMT). Cookies after this time, but before 'end_time' will be deleted."
+   },
+   {
+    "name": "filter.end_time",
+    "type": "string",
+    "desc": "The filter ending time in unix time (GMT). Cookies before this time, but after 'start_time' will be deleted."
+   },
+   {
+    "name": "filter.cookie_name_contain",
+    "type": "string",
+    "desc": "Cookie names containing this string will be deleted."
+   },
+   {
+    "name": "filter.cookie_url_contain",
+    "type": "string",
+    "desc": "Cookie URLs containing this string will be deleted."
+   },
+   {
+    "name": "delete_all",
+    "type": "boolean",
+    "desc": "If true, will delete all the cookies for all profiles. This has highest priority if set."
+   },
+   {
+    "name": "secure_delete",
+    "type": "boolean",
+    "desc": "If true, will securely delete the cookies for all profiles. This key can be used in combination with other input parameters."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DeleteCookies",
+  "name": "WAAPI_MID_DELETE_COOKIE",
+  "id": 70003
+ },
+ {
+  "brief": "Will delete cache files on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "filter",
+    "type": "object",
+    "desc": "A filter object for deleting cache files."
+   },
+   {
+    "name": "filter.start_time",
+    "type": "string",
+    "desc": "The filter starting time in unix time (GMT). Cache files after this time, but before 'end_time' will be deleted."
+   },
+   {
+    "name": "filter.end_time",
+    "type": "string",
+    "desc": "The filter ending time in unix time (GMT). Cache files before this time, but after 'start_time' will be deleted."
+   },
+   {
+    "name": "delete_all",
+    "type": "boolean",
+    "desc": "If true, will delete all the cache files for all profiles. This has highest priority if set."
+   },
+   {
+    "name": "secure_delete",
+    "type": "boolean",
+    "desc": "If true, will securely delete the cookies for all profiles. This key can be used in combination with other input parameters."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DeleteCache",
+  "name": "WAAPI_MID_DELETE_CACHE",
+  "id": 70004
+ },
+ {
+  "brief": "Will delete browsing history on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "filter",
+    "type": "object",
+    "desc": "A filter object for deleting browser history."
+   },
+   {
+    "name": "filter.start_time",
+    "type": "string",
+    "desc": "The filter starting time in unix time (GMT). Browser history after this time, but before 'end_time' will be deleted."
+   },
+   {
+    "name": "filter.end_time",
+    "type": "string",
+    "desc": "The filter ending time in unix time (GMT). Browser history before this time, but after 'start_time' will be deleted."
+   },
+   {
+    "name": "delete_all",
+    "type": "boolean",
+    "desc": "If true, will delete all the browser history for all profiles. This has highest priority if set."
+   },
+   {
+    "name": "secure_delete",
+    "type": "boolean",
+    "desc": "If true, will securely delete the browser history for all profiles. This key can be used in combination with other input parameters."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DeleteBrowsingHistory",
+  "name": "WAAPI_MID_DELETE_BROWSING_HISTORY",
+  "id": 70005
+ },
+ {
+  "brief": "Will delete download history on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "filter",
+    "type": "object",
+    "desc": "A filter object for deleting download history."
+   },
+   {
+    "name": "filter.start_time",
+    "type": "string",
+    "desc": "The filter starting time in unix time (GMT). Download history after this time, but before 'end_time' will be deleted."
+   },
+   {
+    "name": "filter.end_time",
+    "type": "string",
+    "desc": "The filter ending time in unix time (GMT). Download history before this time, but after 'start_time' will be deleted."
+   },
+   {
+    "name": "delete_all",
+    "type": "boolean",
+    "desc": "If true, will delete all the download history for all profiles. This has highest priority if set."
+   },
+   {
+    "name": "secure_delete",
+    "type": "boolean",
+    "desc": "If true, will securely delete the download history for all profiles. This key can be used in combination with other input parameters."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DeleteDownloadHistory",
+  "name": "WAAPI_MID_DELETE_DOWNLOAD_HISTORY",
+  "id": 70006
+ },
+ {
+  "brief": "Will delete form data and password on all profiles for a given browser",
+  "in_params": [
+   {
+    "name": "filter",
+    "type": "object",
+    "desc": "A filter object for deleting form data and passwords."
+   },
+   {
+    "name": "filter.start_time",
+    "type": "string",
+    "desc": "The filter starting time in unix time (GMT). Form data and passwords after this time, but before 'end_time' will be deleted."
+   },
+   {
+    "name": "filter.end_time",
+    "type": "string",
+    "desc": "The filter ending time in unix time (GMT). Form data and passwords before this time, but after 'start_time' will be deleted."
+   },
+   {
+    "name": "delete_all",
+    "type": "boolean",
+    "desc": "If true, will delete all form data and passwords for all profiles. This has highest priority if set."
+   },
+   {
+    "name": "secure_delete",
+    "type": "boolean",
+    "desc": "If true, will securely delete the form data and passwords for all profiles. This key can be used in combination with other input parameters."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DeleteFormAndPasswordData",
+  "name": "WAAPI_MID_DELETE_FORM_PASSWORD",
+  "id": 70007
+ },
+ {
+  "brief": "Will delete download history on all profiles for a given browser.",
+  "in_params": [
+   {
+    "name": "action",
+    "type": "string",
+    "desc": "The action name used to manage sync profile."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "ManageSyncProfile",
+  "name": "WAAPI_MID_MANAGE_SYNC_PROFILE",
+  "id": 70008
+ },
+ {
+  "brief": "Will scan given running processes and dlls for a given computer",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "target_process_ids",
+    "type": "array<number>",
+    "desc": "An array of process_id which are running need to be scanned. This input need to be specified if scan_all_running_processes is false."
+   },
+   {
+    "name": "scan_all_running_processes",
+    "type": "boolean",
+    "desc": "If true, will scan all running processes of all users on given computer."
+   },
+   {
+    "name": "scan_level",
+    "type": "string",
+    "desc": "(optional) Indicates whether function should scan the given process and all the loaded dll and exe by each process by using value 'deep' or the given processes only by using value 'quick'. The default scan_level value is 'quick'"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the created scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "TriggerMultiScanRunningProcess",
+  "name": "WAAPI_MID_TRIGGER_MULTISCAN_RUNNING_PROCESS",
+  "id": 80001
+ },
+ {
+  "brief": "Will scan given product's components and binary files",
+  "in_params": [
+   {
+    "name": "scan_level",
+    "type": "string",
+    "desc": "(optional) Indicates whether function should scan the all the binary files (exe and dll) under the given product's install directory by using value 'deep' or only the product's components by using value 'quick'. The default scan_level value is 'quick'"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the created scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "TriggerMultiscanProductInstalledBinaries",
+  "name": "WAAPI_MID_TRIGGER_MULTISCAN_PRODUCT_INSTALLED_BINARIES",
+  "id": 80002
+ },
+ {
+  "brief": "Will scan a given file or folder path recursively",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "target_path",
+    "type": "array<string>",
+    "desc": "Array of absolute paths to files and folders which need to be scanned. Directory paths must be terminated with a slash in order to indicate that the path refers to a directory."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the created scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "TriggerMultiscanSpecificPath",
+  "name": "WAAPI_MID_TRIGGER_MULTISCAN_SPECIFIC_PATH",
+  "id": 80003
+ },
+ {
+  "brief": "Will scan given network addresses",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "target_addresses",
+    "type": "array<string>",
+    "desc": "An array of network addresses need to be scanned. This input need to be specified if scan_all_connected_addresses is false."
+   },
+   {
+    "name": "scan_all_connected_addresses",
+    "type": "boolean",
+    "desc": "If true, will scan all connected network addresses on given computer"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the created scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "TriggerMultiscanNetworkAddress",
+  "name": "WAAPI_MID_TRIGGER_MULTISCAN_NETWORK_ADDRESSES",
+  "id": 80004
+ },
+ {
+  "brief": "Will retrieve the result of a given scanning session",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the scanning session"
+   }
+  ],
+  "out_params": [
+   {
+    "name": "scan_complete",
+    "type": "boolean",
+    "desc": "true if the given scanning session was completed"
+   },
+   {
+    "name": "malware_found",
+    "type": "boolean",
+    "desc": "true if there was any malware found"
+   },
+   {
+    "name": "details",
+    "type": "object",
+    "desc": "Will contain a key for each type of scanning object, include process_id, file_path or network address type. The value varies depending on the type of scanning object"
+   },
+   {
+    "name": "details.status",
+    "type": "string",
+    "desc": "Indicates the scanning object is clear, dirty or in-progress"
+   },
+   {
+    "name": "details.total_source",
+    "type": "number",
+    "desc": "Indicates the total number or engines used to scan the object"
+   },
+   {
+    "name": "details.hash",
+    "type": "string",
+    "desc": "Indicates the hash code of the scanning object if the object is a file or process"
+   },
+   {
+    "name": "details.mso_data_id",
+    "type": "string",
+    "desc": "Indicates the data_id on metascan-online of the scanning object if the object is a file or process"
+   },
+   {
+    "name": "details.explanation",
+    "type": "array<string>",
+    "desc": "An array of reasons which explain the scanning status"
+   },
+   {
+    "name": "details.threats",
+    "type": "array<object>",
+    "desc": "An array of threats found with details information"
+   },
+   {
+    "name": "details.threats.threat_name",
+    "type": "string",
+    "desc": "Name of threat found"
+   },
+   {
+    "name": "details.threats.av_name",
+    "type": "string",
+    "desc": "Name of antivirus engine which found the threat"
+   },
+   {
+    "name": "details.threats.scan_time",
+    "type": "string",
+    "desc": "Scan time of specific antivirus engine over the threat"
+   },
+   {
+    "name": "details.threats.av_def_time",
+    "type": "string",
+    "desc": "The definition time of a specific antivirus engine"
+   },
+   {
+    "name": "details.threats.assessment",
+    "type": "string",
+    "desc": "Type of threat detected"
+   },
+   {
+    "name": "details.threats.source_name",
+    "type": "string",
+    "desc": "Source of the feed, usually the domain where the feed is from (e.g., example.com)"
+   },
+   {
+    "name": "details.threats.confident",
+    "type": "string",
+    "desc": "Represents the reliability of the detection based on several factors. The higher the score, the more reliable the result."
+   },
+   {
+    "name": "details.geo_info",
+    "type": "object",
+    "desc": "An object represents the geolocation of address"
+   },
+   {
+    "name": "details.geo_info.country_name",
+    "type": "string",
+    "desc": "Country name of the network address (e.g., Brazil)"
+   },
+   {
+    "name": "details.geo_info.country_code",
+    "type": "string",
+    "desc": "Country name of the network address (e.g., BR)"
+   },
+   {
+    "name": "details.geo_info.region_name",
+    "type": "string",
+    "desc": "Region name of the network address (e.g., S�o Paulo)"
+   },
+   {
+    "name": "details.geo_info.region_code",
+    "type": "string",
+    "desc": "Region code of the network address (e.g., 27)"
+   },
+   {
+    "name": "details.geo_info.city",
+    "type": "string",
+    "desc": "City name of the network address (e.g., S�o Paulo)"
+   },
+   {
+    "name": "files_in_archive",
+    "type": "array<object>",
+    "desc": "(optional) List all file inside an archive file along with its detail information if the archive file is dirty"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "QueryMultiscanStatusByOmultiscanID",
+  "name": "WAAPI_MID_QUERY_MULTISCAN_STATUS_BY_OMULTISCANID",
+  "id": 80005
+ },
+ {
+  "brief": "Will abort a given scanning session",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "A session id key representing the scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "AbortMultiscanByOmultiscanID",
+  "name": "WAAPI_MID_ABORT_MULTISCAN_BY_OMULTISCANID",
+  "id": 80006
+ },
+ {
+  "brief": "Will retrieve the metascan online engine list and its definition time",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "engines",
+    "type": "object",
+    "desc": "An object represents each engine name and its corresponding definition time"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "RetrieveMultiscanEngineList",
+  "name": "WAAPI_MID_RETRIEVE_MULTISCAN_ENGINE_LIST",
+  "id": 80007
+ },
+ {
+  "brief": "Will retrieve the metascan online source list and its url",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "sources",
+    "type": "object",
+    "desc": "An object represents each source name and its corresponding url"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "RetrieveMultiscanSourceList",
+  "name": "WAAPI_MID_RETRIEVE_MULTISCAN_SOURCE_LIST",
+  "id": 80008
+ },
+ {
+  "brief": "Will retrieve the metascan online source list and its url",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "sources",
+    "type": "object",
+    "desc": "An object represents each source name and its corresponding url"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetInfectionState",
+  "name": "WAAPI_MID_GET_INFECTION_STATE",
+  "id": 80009
+ },
+ {
+  "brief": "Will submit data to MO",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "file_path",
+    "type": "string",
+    "desc": "An string represents the file path"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "GetDataFromAFilePath",
+  "name": "WAAPI_MID_GET_INFECTION_SUPPLEMENTARY_DATA",
+  "id": 80010
+ },
+ {
+  "brief": "Will submit data to MO",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "infection_scan_id",
+    "type": "string",
+    "desc": "An string represents the scanning session"
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "SubmitDataToMO",
+  "name": "WAAPI_MID_SUBMIT_INFECTION_SUPPLEMENTARY_DATA",
+  "id": 80011
+ }
+]

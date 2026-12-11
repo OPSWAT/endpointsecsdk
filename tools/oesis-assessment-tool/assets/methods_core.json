@@ -1,0 +1,361 @@
+[
+ {
+  "brief": "Will detect installed products for a given <a href='c_sdk.html#product-categories'>product category</a> on the endpoint.<br>Because a single product can come in many versions, installations and other variations, most products will have multiple unique definitions. The 'id' refers to this definition of the product, and is used in future calls to the API to further manipulate or query information about the product.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "category",
+    "type": "number",
+    "desc": "The product category to detect products for. Must be one of the following <a href='c_sdk.html#product-categories'>product categories</a>.<br>If the value is null then detection will occur for all products, but the 'categories' key will not exist on each entry in the detected products result. This option may provide faster results as we don't perform any category validation.<br><b>Only one, 'category' OR 'categories' should be provided in </b><code>json_in</code>."
+   },
+   {
+    "name": "categories",
+    "type": "array<number>",
+    "desc": "A list of product categories from which to detect products. The product must belong to one of these <a href='c_sdk.html#product-categories'>product categories</a> to be detected.<br>If the array is empty then detection will occur for all products, but the 'categories' key will not exist on each entry in the detected products result. This option may provide faster results as we don't perform any category validation.<br><b>Only one, 'category' OR 'categories' should be provided in </b><code>json_in</code>."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "detected_products",
+    "type": "array<object>",
+    "desc": "A list of detected products. If no products are detected for the given category then this will be an empty array."
+   },
+   {
+    "name": "detected_products.signature",
+    "type": "number",
+    "desc": "The unique identifier for a product signature."
+   },
+   {
+    "name": "detected_products.sig_name",
+    "type": "string",
+    "desc": "The name collected for this signature of the product."
+   },
+   {
+    "name": "detected_products.categories",
+    "type": "array<number>",
+    "desc": "The product categories identified for this signature of the product."
+   },
+   {
+    "name": "detected_products.product.id",
+    "type": "number",
+    "desc": "The unique identifier for the product associated with this signature."
+   },
+   {
+    "name": "detected_products.product.name",
+    "type": "string",
+    "desc": "The product name."
+   },
+   {
+    "name": "detected_products.vendor.id",
+    "type": "number",
+    "desc": "The unique identifier for the vendor of this product."
+   },
+   {
+    "name": "detected_products.vendor.name",
+    "type": "string",
+    "desc": "The vendor name."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "DetectProducts",
+  "name": "WAAPI_MID_DETECT_PRODUCTS",
+  "id": 0
+ },
+ {
+  "brief": "Will return information about local operating system (name, version, etc.).",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "name",
+    "type": "string",
+    "desc": "The operating system name."
+   },
+   {
+    "name": "version",
+    "type": "string",
+    "desc": "The operating system version in this format: 'major.minor.buildNo'."
+   },
+   {
+    "name": "architecture",
+    "type": "string",
+    "desc": "The operating system architecture: '32-bit', '64-bit'"
+   },
+   {
+    "name": "service_pack",
+    "type": "string",
+    "desc": "The operating system service pack info in this format: 'major.minor'."
+   },
+   {
+    "name": "os_type",
+    "type": "number",
+    "desc": "The operating system type: always 1 for Windows."
+   },
+   {
+    "name": "os_id",
+    "type": "number",
+    "desc": "The operating system id."
+   },
+   {
+    "name": "details",
+    "type": "object",
+    "desc": "A collection (map) of additional OS attributes."
+   },
+   {
+    "name": "details.compatibility_mode_detected",
+    "type": "boolean",
+    "desc": "True if agent is running in compatibility mode, otherwise false."
+   },
+   {
+    "name": "details.computer_type",
+    "type": "string",
+    "desc": "Local hardware type: 'desktop', 'laptop', 'server', 'appliance', 'unknown'."
+   },
+   {
+    "name": "details.os_language",
+    "type": "string",
+    "desc": "The operating system language identifier."
+   }
+  ],
+  "name": "WAAPI_MID_GET_OS_INFO",
+  "friendly_name": "GetOSInfo",
+  "id": 1
+ },
+ {
+  "brief": "Will retrieve information about the status of your current license.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "detection",
+    "type": "object",
+    "desc": "The license details regarding the detection module."
+   },
+   {
+    "name": "detection.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "detection.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "detection.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "manageability",
+    "type": "object",
+    "desc": "The license details regarding the manageability module."
+   },
+   {
+    "name": "manageability.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "manageability.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "manageability.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "vulnerability",
+    "type": "object",
+    "desc": "The license details regarding the vulnerability module."
+   },
+   {
+    "name": "vulnerability.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "vulnerability.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "vulnerability.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "removal",
+    "type": "object",
+    "desc": "The license details regarding the removal module."
+   },
+   {
+    "name": "removal.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "removal.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "removal.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "deviceinfo",
+    "type": "object",
+    "desc": "The license details regarding the removal module."
+   },
+   {
+    "name": "deviceinfo.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "deviceinfo.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "deviceinfo.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "driver",
+    "type": "object",
+    "desc": "The license details regarding the removal module."
+   },
+   {
+    "name": "driver.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "driver.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "driver.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   },
+   {
+    "name": "advancedbrowser",
+    "type": "object",
+    "desc": "The license details regarding the removal module."
+   },
+   {
+    "name": "advancedbrowser.licensed",
+    "type": "boolean",
+    "desc": "True if the module is included under the current license."
+   },
+   {
+    "name": "advancedbrowser.expired",
+    "type": "boolean",
+    "desc": "(optional)True if the license has expired for the module. This key will not exist if module is not licensed."
+   },
+   {
+    "name": "advancedbrowser.expiration",
+    "type": "string",
+    "desc": "(optional)The expiration date for the module in unix time (GMT). This key will not exist if module is not licensed."
+   }
+  ],
+  "name": "WAAPI_MID_GET_LICENSE_INFO",
+  "friendly_name": "GetLicenseInfo",
+  "id": 2
+ },
+ {
+  "brief": "Updates the license info.",
+  "override_default_in": true,
+  "in_params": [
+   {
+    "name": "force_update",
+    "type": "boolean",
+    "desc": "If true, update license even if it's up to date."
+   },
+   {
+    "name": "refresh",
+    "type": "boolean",
+    "desc": "If true, immediately load updated license info into memory."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "license_retrieved",
+    "type": "boolean",
+    "desc": "If true, license was updated. If false, license is up to date."
+   },
+   {
+    "name": "last_update",
+    "type": "string",
+    "desc": "Timestamp when license info was last updated (on server)."
+   }
+  ],
+  "returns": "An @ref waapi_errorcodes 'error code'",
+  "friendly_name": "UpdateLicenseInfo",
+  "name": "WAAPI_MID_UPDATE_LICENSE_INFO",
+  "id": 3
+ },
+ {
+  "brief": "Will retrieve the device identity and generate a new locally unique uuid.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "device_uuid",
+    "type": "string",
+    "desc": "Generated unique uuid. This id is only unique to the local machine and will be a different ID each time this method is called."
+   },
+   {
+    "name": "device_identity",
+    "type": "string",
+    "desc": "The device identifier."
+   }
+  ],
+  "name": "WAAPI_MID_GET_DEVICE_IDENTITY",
+  "friendly_name": "GetDeviceIdentity",
+  "id": 4
+ },
+ {
+  "brief": "Will retrieve all completed asynchronous jobs that were made using the <a href='c_guide_async_api.html'>Async API</a>. This methed can be polled for jobs until there are no remaining jobs to process.<br>The Async API is used by setting up the SDK with the appropriate configuration value for <a href='c_sdk.html#WAAPI_CONFIG_ASYNC_API_MODE'>WAAPI_CONFIG_ASYNC_API_MODE</a>. Depending on that configuration setting the 'async_job' key may then be needed to perform asynchronous calls.<br>This call will return <a href='c_return_codes.html#WAAPI_OK_MORE_RESULTS'>WAAPI_OK_MORE_RESULTS</a> if there are still more async jobs to be processed.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "async_results",
+    "type": "array<object>",
+    "desc": "An array of results objects where each object in the array is the result from an async invoke call. Each object will be identical to the 'result' key's object, except it will contain one additional key, 'async_job_id'."
+   },
+   {
+    "name": "async_results.async_job_id",
+    "type": "string",
+    "desc": "The asynchronous job identifier. This key corresponds to the 'async_job_id' returned from the async invoke call. If desired, this allows a mapping to be created between the invoke and result. Any mapping will only be valid until <a href='c_sdk.html#wa_api_teardown'>wa_api_teardown</a> is called since ids are not unique across sessions."
+   }
+  ],
+  "name": "WAAPI_MID_QUERY_ASYNC_RESULTS",
+  "friendly_name": "QueryAsyncResults",
+  "id": 5
+ },
+ {
+  "brief": "Will retrieve information about the current, active user account.",
+  "override_default_in": true,
+  "out_params": [
+   {
+    "name": "username",
+    "type": "string",
+    "desc": "The username of the currently logged-on account."
+   },
+   {
+    "name": "domain",
+    "type": "string",
+    "desc": "The domain which the user account belongs to."
+   }
+  ],
+  "name": "WAAPI_MID_GET_ACTIVE_USER_INFO",
+  "friendly_name": "GetActiveUserInfo",
+  "id": 6
+ }
+]

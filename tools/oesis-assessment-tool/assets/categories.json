@@ -1,0 +1,207 @@
+[
+ {
+  "brief": "Defines common product classification. This classification includes all product categories",
+  "name": "WAAPI_CATEGORY_ALL",
+  "friendly_name": "All",
+  "id": 0,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines public file sharing product classification",
+  "name": "WAAPI_CATEGORY_PUBLIC_FILE_SHARING",
+  "friendly_name": "Public File Sharing",
+  "id": 1,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines backup client product classification",
+  "name": "WAAPI_CATEGORY_BACKUP_CLIENT",
+  "friendly_name": "Backup",
+  "id": 2,
+  "supported_methods": {
+   "1008": "GetBackupState"
+  }
+ },
+ {
+  "brief": "Defines disk encryption product classification",
+  "name": "WAAPI_CATEGORY_DISK_ENCRYPTION",
+  "friendly_name": "Encryption",
+  "id": 3,
+  "supported_methods": {
+   "1009": "GetEncryptedLocations"
+  }
+ },
+ {
+  "brief": "Defines antiphishing product classification",
+  "name": "WAAPI_CATEGORY_ANTIPHISHING",
+  "friendly_name": "Antiphishing",
+  "id": 4,
+  "supported_methods": {
+   "1010": "GetAntiphishingState"
+  }
+ },
+ {
+  "brief": "Defines antimalware product classification",
+  "name": "WAAPI_CATEGORY_ANTIMALWARE",
+  "friendly_name": "Antimalware",
+  "id": 5,
+  "supported_methods": {
+   "1000": "GetRealTimeProtectionState",
+   "1001": "GetDefinitionState",
+   "1002": "GetThreatLog",
+   "1003": "UpdateDefinitions",
+   "1004": "GetLastScanTime",
+   "1005": "EnableRTP",
+   "1006": "Scan"
+  }
+ },
+ {
+  "brief": "Defines browser product classification",
+  "name": "WAAPI_CATEGORY_BROWSER",
+  "friendly_name": "Browser",
+  "id": 6,
+  "supported_methods": {
+   "1011": "IsDefaultBrowser",
+   "70001": "GetCookies",
+   "70002": "SetCookies",
+   "70003": "DeleteCookies",
+   "70004": "DeleteCache",
+   "70005": "DeleteBrowsingHistory",
+   "70006": "DeleteDownloadHistory",
+   "70007": "DeleteFormAndPasswordData"
+  }
+ },
+ {
+  "brief": "Defines firewall product classification",
+  "name": "WAAPI_CATEGORY_FIREWALL",
+  "friendly_name": "Firewall",
+  "id": 7,
+  "supported_methods": {
+   "1007": "GetFirewallState"
+  }
+ },
+ {
+  "brief": "Defines instant messenger product classification",
+  "name": "WAAPI_CATEGORY_INSTANT_MESSENGER",
+  "friendly_name": "Messenger",
+  "id": 8,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines cloud storage product classification",
+  "name": "WAAPI_CATEGORY_CLOUD_STORAGE",
+  "friendly_name": "Cloud Storage",
+  "id": 9,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines data loss prevention product classification",
+  "name": "WAAPI_CATEGORY_DATA_LOSS_PREVENTION",
+  "friendly_name": "Data Loss Prevention",
+  "id": 11,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines patch management product classification",
+  "name": "WAAPI_CATEGORY_PATCH_MANAGEMENT",
+  "friendly_name": "Patch Management",
+  "id": 12,
+  "supported_methods": {
+   "1012": "GetAgentState",
+   "1013": "GetMissingPatches",
+   "1014": "InstallMissingPatches"
+  }
+ },
+ {
+  "brief": "Defines VPN client product classification",
+  "name": "WAAPI_CATEGORY_VPN_CLIENT",
+  "friendly_name": "VPN Client",
+  "id": 13,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines Virtual Machine product classification",
+  "name": "WAAPI_CATEGORY_VIRTUAL_MACHINE",
+  "friendly_name": "Virtual Machine",
+  "id": 14,
+  "supported_methods": {
+   "1016": "IsCurrentDeviceVirtual",
+   "1017": "GetAvailableVMs",
+   "1018": "ListSnapshots",
+   "1019": "ManageVM",
+   "1020": "GetVMState"
+  }
+ },
+ {
+  "brief": "Defines health agent product classification",
+  "name": "WAAPI_CATEGORY_HEALTH_AGENT",
+  "friendly_name": "Health Agent",
+  "id": 15,
+  "supported_methods": {
+   "1012": "GetAgentState"
+  }
+ },
+ {
+  "brief": "Defines remote desktop control classification",
+  "name": "WAAPI_CATEGORY_REMOTE_CONTROL",
+  "friendly_name": "Remote Desktop Control",
+  "id": 16,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines a peer to peer application classification",
+  "name": "WAAPI_CATEGORY_PEER_TO_PEER",
+  "friendly_name": "P2P Agent",
+  "id": 17,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines that the product has an online video and audio conferencing classification",
+  "name": "WAAPI_CATEGORY_WEB_CONFERENCE",
+  "friendly_name": "Web Conference",
+  "id": 18,
+  "supported_methods": {}
+ },
+ {
+  "brief": "Defines that the product does not have an official classification",
+  "name": "WAAPI_CATEGORY_UNCLASSIFIED",
+  "friendly_name": "Unclassified",
+  "id": 10,
+  "supported_methods": {}
+ },
+ {
+  "brief": "",
+  "name": "WAAPI_CATEGORY_GAMING",
+  "friendly_name": "Gaming",
+  "id": 19,
+  "supported_methods": {}
+ },
+ {
+  "brief": "",
+  "name": "WAAPI_CATEGORY_VULNERABILITY_MANAGEMENT",
+  "friendly_name": "Vulnerability Management",
+  "id": 20,
+  "supported_methods": {}
+ },
+ {
+  "brief": "",
+  "name": "WAAPI_CATEGORY_AI_SOFTWARE",
+  "friendly_name": "AI Software",
+  "id": 21,
+  "supported_methods": {}
+ },
+ {
+  "brief": "",
+  "name": "WAAPI_CATEGORY_SYSTEM_DIAGNOSTIC_AND_CLEANUP",
+  "friendly_name": "System Diagnostic and Cleanup",
+  "id": 22,
+  "supported_methods": {}
+ },
+ {
+  "brief": "",
+  "name": "WAAPI_CATEGORY_EDR_XDR",
+  "friendly_name": "EDR / XDR",
+  "id": 23,
+  "supported_methods": {}
+ }
+]
