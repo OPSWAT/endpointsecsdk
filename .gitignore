@@ -162,3 +162,8 @@ __pycache__/
 # --- Root-level working notes -------------------------------------------------
 /v5-*.md
 /v5-*.csv
+
+# --- Customer deliverables: never commit (they live in Documents\evaluation\<customer>) ---
+/customer-docs/
+*.eml
+*.msg
