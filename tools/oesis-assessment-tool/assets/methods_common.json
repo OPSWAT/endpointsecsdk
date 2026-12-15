@@ -1,0 +1,252 @@
+[
+ {
+  "brief": "Will retrieve the version of the product. The product version returned will be as close to the version presented on the product's user interface. In some cases we are unable to determine the very minor versions of a product, in which case they will be omitted. If we are unable to determine the version of the product we will return L'0.0'.",
+  "out_params": [
+   {
+    "name": "version",
+    "type": "string",
+    "desc": "Will return the version for the product."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_VERSION",
+  "friendly_name": "GetVersion",
+  "id": 100
+ },
+ {
+  "brief": "Will check if the given product is running on the endpoint. The running state of the product does not refer to the products capabilities (such as an antivirus product's real-time protection). The running state simply refers to whether the product's process is running or active on the endpoint.",
+  "out_params": [
+   {
+    "name": "running",
+    "type": "boolean",
+    "desc": "Will return true if the product is running and false if the product is not running."
+   }
+  ],
+  "name": "WAAPI_MID_GET_RUNNING_STATE",
+  "friendly_name": "GetRunningState",
+  "id": 101
+ },
+ {
+  "brief": "Will run the given product on the endpoint. This is the action is the same as if the user launched the product on the endpoint. In most cases, this will launch the product's user interface (if applicable) on the endpoint.",
+  "name": "WAAPI_MID_COMMON_RUN",
+  "friendly_name": "Run",
+  "id": 102
+ },
+ {
+  "brief": "Will terminate the given product. Permissions to terminate the product must exist otherwise a termination will not be possible.",
+  "name": "WAAPI_MID_COMMON_TERMINATE",
+  "friendly_name": "TerminateProcesses",
+  "id": 103
+ },
+ {
+  "brief": "Will retrieve important places where a product is installed. Will always contains the directory path in which the main exe resides. The paths will always end with the system file separator.",
+  "out_params": [
+   {
+    "name": "main",
+    "type": "string",
+    "desc": "The path to the directory from which the product runs."
+   },
+   {
+    "name": "directories",
+    "type": "array<string>",
+    "desc": "The paths to other directories where a product has installed data/binaries."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_INSTALL_DIR",
+  "friendly_name": "GetInstallationDirectories",
+  "id": 104
+ },
+ {
+  "brief": "Will retrieve the file paths of all files considered 'components' of an application. Usually, this is a set of .exe, .dll, and .sys files that represent the core of the product.",
+  "out_params": [
+   {
+    "name": "components",
+    "type": "array<object>",
+    "desc": "An array of components."
+   },
+   {
+    "name": "components.path",
+    "type": "string",
+    "desc": "The path to the component."
+   },
+   {
+    "name": "components.version",
+    "type": "string",
+    "desc": "The version of the component."
+   },
+   {
+    "name": "components.description",
+    "type": "string",
+    "desc": "The description of the component."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_COMPONENTS",
+  "friendly_name": "GetComponents",
+  "id": 105
+ },
+ {
+  "brief": "Will return a product's uninstall string.",
+  "out_params": [
+   {
+    "name": "uninstall",
+    "type": "string",
+    "desc": "The product's uninstall string."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_UNINSTALL_STRING",
+  "friendly_name": "GetUninstallString",
+  "id": 106
+ },
+ {
+  "brief": "Gets the labels for the product.",
+  "in_params": [
+   {
+    "name": "labels",
+    "type": "object",
+    "desc": "(optional)The labels to configure on the endpoint. It is important to note that these changes will only exist on the client endpoint."
+   },
+   {
+    "name": "labels.&lt;name&gt;",
+    "type": "number",
+    "desc": "The name of the label is the object key. The value <action> is an enumeration for the action to take on the label: 0 = remove, 1 = add, 2 = restore default"
+   },
+   {
+    "name": "reset",
+    "type": "boolean",
+    "desc": "(optional)If true, all the products default labels will be restored. The labels input will be ignored in this case."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "labels",
+    "type": "object",
+    "desc": "The labels for the product. Defined labels will ALWAYS exist, but additional labels may also be present."
+   },
+   {
+    "name": "labels.is_pua",
+    "type": "boolean",
+    "desc": "Boolean value which is true if the product is classified as a potentially unwanted application."
+   },
+   {
+    "name": "labels.toolbar",
+    "type": "boolean",
+    "desc": "Boolean value which is true if the product is classified as a toolbar application."
+   },
+   {
+    "name": "labels.bloatware",
+    "type": "boolean",
+    "desc": "Boolean value which is true if the product is classified as a bloatware application."
+   },
+   {
+    "name": "labels.adware",
+    "type": "boolean",
+    "desc": "Boolean value which is true if the product is classified as an adware application."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_MANAGE_LABELS",
+  "friendly_name": "ManageLabels",
+  "id": 107
+ },
+ {
+  "brief": "Checks whether or not all binaries that are expected to be signed, are signed (i.e. the product is authentic). Details are provided to determine which binaries are checked and their signature status.",
+  "out_params": [
+   {
+    "name": "authentic",
+    "type": "boolean",
+    "desc": "Will return true if all files expected to be signed are signed and trusted."
+   },
+   {
+    "name": "details",
+    "type": "array<object>",
+    "desc": "An array of information about the files being checked for authenticity."
+   },
+   {
+    "name": "details.file",
+    "type": "string",
+    "desc": "File which is expected to be signed."
+   },
+   {
+    "name": "details.status",
+    "type": "string",
+    "desc": "'signed' : signed and trusted, <br>'not signed' : not signed, <br>'invalid' : invalid signature, <br>'unknown' :authenticity unknown, <br>'untrusted': signature explicitly not trusted"
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_IS_AUTHENTIC",
+  "friendly_name": "IsAuthentic",
+  "id": 108
+ },
+ {
+  "brief": "Will retrieve product information given a product signature.",
+  "in_params": [
+   {
+    "name": "run_detection",
+    "type": "boolean",
+    "desc": "(optional)Specifies whether detection should be run for the product (default is false). If true and the product is not detected then the detect_product output will be null. If false, some of the info returned, such as categories, may not be valid for the current product on the system."
+   }
+  ],
+  "out_params": [
+   {
+    "name": "detected_product",
+    "type": "object",
+    "desc": "A detected product on this system."
+   },
+   {
+    "name": "detected_product.signature",
+    "type": "number",
+    "desc": "The unique identifier for a product signature."
+   },
+   {
+    "name": "detected_product.sig_name",
+    "type": "string",
+    "desc": "The name collected for this signature of the product."
+   },
+   {
+    "name": "detected_product.categories",
+    "type": "array<number>",
+    "desc": "The product categories identified for this signature of the product."
+   },
+   {
+    "name": "detected_product.product.id",
+    "type": "number",
+    "desc": "The unique identifier for the product associated with this signature."
+   },
+   {
+    "name": "detected_product.product.name",
+    "type": "string",
+    "desc": "The product name."
+   },
+   {
+    "name": "detected_product.vendor.id",
+    "type": "number",
+    "desc": "The unique identifier for the vendor of this product."
+   },
+   {
+    "name": "detected_product.vendor.name",
+    "type": "string",
+    "desc": "The vendor name."
+   },
+   {
+    "name": "detected_product.methods",
+    "type": "object",
+    "desc": "The methods that are available for the product, separated by module. Only the listed modules currently have the capability to track which methods are available."
+   },
+   {
+    "name": "detected_product.methods.manageability",
+    "type": "array<number>",
+    "desc": "The method ids that are available when the manageability module is deployed."
+   },
+   {
+    "name": "detected_product.methods.removal",
+    "type": "array<number>",
+    "desc": "The method ids that are available when the removal module is deployed."
+   },
+   {
+    "name": "detected_product.methods.3rdparty",
+    "type": "array<number>",
+    "desc": "The method ids that are available when the 3rd party api is deployed."
+   }
+  ],
+  "name": "WAAPI_MID_COMMON_GET_PRODUCT_INFO",
+  "friendly_name": "GetProductInfo",
+  "id": 109
+ }
+]

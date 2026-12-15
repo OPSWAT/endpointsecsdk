@@ -917,8 +917,8 @@ namespace AcmeScanner
             lvScanResults.Columns.Add("Lang", 50);
             lvScanResults.Columns.Add("Latest", 100);
             lvScanResults.Columns.Add("Severity", 40);
-            lvScanResults.Columns.Add("CVE Count", 40);
-            lvScanResults.Columns.Add("Patched", 70);
+            lvScanResults.Columns.Add("CVE Count", 90);
+            lvScanResults.Columns.Add("Patched", 90);
             lvScanResults.Columns.Add("Auto", 50);
             lvScanResults.Columns.Add("SigId", 50);
             lvScanResults.Columns.Add("PatchId", 60);
@@ -941,8 +941,9 @@ namespace AcmeScanner
                 lviCurrent.SubItems.Add(current.product.versionDetail.language == "n/a" ? "" : current.product.versionDetail.language);
                 lviCurrent.SubItems.Add(current.patchLevelDetail.latestVersion);
                 lviCurrent.SubItems.Add(OPSWATseverity == 0 ? "" : OPSWATseverity.ToString());
-                lviCurrent.SubItems.Add(cveCount == 0 ? "" : cveCount.ToString());
-                lviCurrent.SubItems.Add(current.patchLevelDetail.isLatest ? "" : "Missing");
+                // "Not assessed" when the SDK could not answer: blank would read as no CVEs / up to date.
+                lviCurrent.SubItems.Add(!current.cvesAssessed ? "Not assessed" : cveCount == 0 ? "" : cveCount.ToString());
+                lviCurrent.SubItems.Add(!current.patchLevelAssessed ? "Not assessed" : current.patchLevelDetail.isLatest ? "" : "Missing");
                 lviCurrent.SubItems.Add(current.installDetail.Count == 0 ? "" : "Yes");
                 lviCurrent.SubItems.Add(current.product.signatureId);
 
@@ -952,7 +953,7 @@ namespace AcmeScanner
                     lviCurrent.SubItems.Add(current.installDetail[0].url);
                 }
 
-                lviCurrent.Tag = current.product.signatureId;
+                lviCurrent.Tag = current.key;
 
                 resultList.Add(lviCurrent);
             }
@@ -1022,6 +1023,10 @@ namespace AcmeScanner
                     cveDialog.StartPosition = FormStartPosition.CenterParent;
 
                     cveDialog.ShowDialog();
+                }
+                else if (!scanResult.cvesAssessed)
+                {
+                    ShowMessageDialog("The SDK could not check the selected item for CVE's. It is not assessed.", false);
                 }
                 else
                 {

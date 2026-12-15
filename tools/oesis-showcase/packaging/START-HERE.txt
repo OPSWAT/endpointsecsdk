@@ -1,0 +1,82 @@
+OESIS Explorer {version} ({platform})
+==========================================
+
+OESIS Explorer inspects this device with the OPSWAT OESIS SDK and shows the SDK
+call behind every finding. Nothing needs installing to run the app itself.
+
+This package does NOT contain the OESIS SDK, the offline catalog or a licence.
+Those are licensed and come from OPSWAT separately. Setting up takes three steps.
+
+
+STEP 1 - Put your three evaluation files in the "eval-license" folder
+---------------------------------------------------------------------
+OPSWAT sends an evaluation package (a small ZIP) with three files. Copy all
+three into the "eval-license" folder that is next to this file:
+
+    eval-license{sep}license.cfg           the licence
+    eval-license{sep}pass_key.txt          the key that goes with the licence
+    eval-license{sep}download_token.txt    lets the downloader fetch the SDK
+
+Treat these like passwords. Do not email them on or put them in source control.
+No evaluation package yet? Contact oem@opswat.com.
+
+
+STEP 2 - Download the SDK and the offline catalog
+-------------------------------------------------
+{download_steps}
+
+The download is about 1.7 GB and needs about 8 GB of free disk space while it
+unpacks. It creates a folder "OPSWAT-SDK" next to this file with:
+
+    OPSWAT-SDK{sep}client     the SDK libraries the app loads
+    OPSWAT-SDK{sep}extract    the offline catalog and the SDK documentation
+
+Run the same step again at any time to update; it only fetches what changed.
+The downloader does not show your token or save it in its status file.
+
+
+STEP 3 - Start the app
+----------------------
+{launch_steps}
+
+The app scans the device when it opens. Use the Help button (beside "Scan
+again") for a description of every page.
+
+
+If something is missing
+-----------------------
+The app tells you. A box at the top of the window lists each missing file and
+the folder it belongs in. Put the file there and choose "Scan again".
+
+
+Which pages need the offline catalog
+------------------------------------
+The catalog is the "OPSWAT-SDK{sep}extract" folder from step 2.
+
+Work without the catalog (SDK and licence only):
+    Device, Applications, Compliance, Vulnerabilities (the findings),
+    BIOS and drivers, OS Patches, Console
+
+Need the catalog:
+    Posture Catalog, Patch Catalog, Vulnerability Catalog,
+    Centralized Detection, Build,
+    the CVE mapping counts and CVE details on Vulnerabilities,
+    the full method list on Console
+
+Without the catalog those pages say which file was not found. The other pages
+keep working.
+
+
+Good to know
+------------
+- Looking is safe: opening pages and scanning changes nothing on the device.
+- Installing an update, rolling back and uninstalling DO change the device.
+  They ask first, and they need {admin}.
+- {self_test}
+- "--no-update" skips the check for newer SDK data when the app starts.
+- Already have the SDK somewhere else? Set OESIS_SDK_DIR to the folder with
+  {library} and OESIS_LICENSE_DIR to the folder with the licence files.
+
+Source code and documentation: tools/oesis-showcase in
+https://github.com/OPSWAT/endpointsecsdk
+Questions and evaluation licences: oem@opswat.com

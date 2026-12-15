@@ -168,40 +168,50 @@ public sealed record SdkLocation(string SdkDirectory, string LicenseDirectory)
         if (sdk is null && File.Exists(Path.Combine(beside, "sdk", LibraryFileName))) sdk = Path.Combine(beside, "sdk");
         if (license is null && File.Exists(Path.Combine(beside, "license", "license.cfg"))) license = Path.Combine(beside, "license");
 
-        // 3. The repository layout the SDK downloader produces.
-        if (sdk is null || license is null)
+        // 3. The layout the SDK downloader produces, under the folder that holds "sdkroot":
+        //    the repository, or an unzipped OESIS Explorer package.
+        string? root = FindRepositoryRoot();
+        if (root is not null)
         {
-            string? root = FindRepositoryRoot();
-            if (root is null)
-            {
-                throw new OesisException(
-                    "The OESIS SDK and licence were not found. Do one of these: " +
-                    $"(1) put the SDK client files in {Path.Combine(beside, "sdk")} and license.cfg with pass_key.txt in {Path.Combine(beside, "license")}; " +
-                    "(2) run the app from inside the endpointsecsdk repository after get-started.bat; " +
-                    "(3) set OESIS_SDK_DIR and OESIS_LICENSE_DIR.");
-            }
-
             sdk ??= Path.Combine(root, "OPSWAT-SDK", "client", PlatformFolder());
             license ??= Path.Combine(root, "eval-license");
+        }
+        else
+        {
+            sdk ??= Path.Combine(beside, "sdk");
+            license ??= Path.Combine(beside, "license");
         }
 
         var location = new SdkLocation(sdk, license);
 
-        if (!File.Exists(location.LibraryPath))
-            throw new OesisException(
-                $"The OESIS SDK was not found at {location.LibraryPath}. " +
-                "Run get-started.bat (or sdk-downloader) at the repository root to download it.");
+        // Name every file that is missing and the folder it belongs in, in one message.
+        var missing = new List<string>();
+        if (!File.Exists(location.LicenseFile)) missing.Add($"license.cfg belongs in {location.LicenseDirectory}");
+        if (!File.Exists(location.PassKeyFile)) missing.Add($"pass_key.txt belongs in {location.LicenseDirectory}");
+        bool noSdk = !File.Exists(location.LibraryPath);
+        if (noSdk) missing.Add($"{LibraryFileName} and the other OESIS SDK files belong in {location.SdkDirectory}");
+        if (missing.Count == 0) return location;
 
-        bool noLicence = !File.Exists(location.LicenseFile), noPassKey = !File.Exists(location.PassKeyFile);
-        if (noLicence || noPassKey)
+        string how = "";
+        if (noSdk && root is not null)
         {
-            string missing = noLicence && noPassKey ? "license.cfg and pass_key.txt were" : noLicence ? "license.cfg was" : "pass_key.txt was";
-            throw new OesisException(
-                $"No licence: {missing} not found in {location.LicenseDirectory}. " +
-                "Copy both files from your evaluation package into that folder. Contact oem@opswat.com for an evaluation licence.");
+            // The downloader needs the token; say so when that file is missing too.
+            string token = Path.Combine(location.LicenseDirectory, "download_token.txt");
+            string run = OperatingSystem.IsWindows()
+                ? $"run get-started.bat in {root}"
+                : $"run python3 main.py in {Path.Combine(root, "sdk-downloader", "script", "src")}";
+            how = $" To download the SDK and the offline catalog: {(File.Exists(token) ? "" : $"put download_token.txt in {location.LicenseDirectory}, then ")}" +
+                  $"{run}. It puts them in {Path.Combine(root, "OPSWAT-SDK")}.";
+        }
+        else if (noSdk)
+        {
+            how = " Copy the SDK client files for this platform into that folder, or set OESIS_SDK_DIR and OESIS_LICENSE_DIR to folders elsewhere.";
         }
 
-        return location;
+        throw new OesisException(
+            $"Setup is not finished. Missing: {string.Join("; ", missing)}.{how} " +
+            "license.cfg, pass_key.txt and download_token.txt come in your evaluation package; contact oem@opswat.com for one. " +
+            "Then choose Scan again.");
     }
 
     private static string? FindRepositoryRoot()

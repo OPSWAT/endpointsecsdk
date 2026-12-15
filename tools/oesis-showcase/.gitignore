@@ -7,3 +7,5 @@ license.cfg
 pass_key.txt
 download_token.txt
 dist/
+# Where packaging/package.py also copies builds on this machine.
+packaging/copy-to.local.txt

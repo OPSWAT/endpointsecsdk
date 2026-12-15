@@ -13,6 +13,9 @@ namespace VAPMAdapter.OESIS.POCO
         public string signatureId;
         public string name;
         public string vendor;
+
+        // "opswat" or "winget": which source DetectProducts found the product in.
+        public string dataSource = "opswat";
         public VersionDetail versionDetail;
     }
 }

@@ -84,6 +84,14 @@ internal static class SelfTest
             {
                 if (_started) return;
                 _started = true;
+
+                // A scan that could not start (no SDK, no licence) leaves every page empty. Report
+                // what the app says is wrong: nothing was scanned, so nothing was assessed.
+                if (vm.HasProblem && vm.ProductCount == 0)
+                {
+                    Finish(2, "NOT ASSESSED: the scan could not start, so no page was checked.\n" + vm.Problem);
+                    return;
+                }
                 _ = RunAndExitAsync();
             };
 
@@ -165,6 +173,7 @@ internal static class SelfTest
                 case "Applications":
                     vm.SelectedProduct = vm.VisibleProducts.FirstOrDefault(p => p.HasCves) ?? vm.VisibleProducts.FirstOrDefault();
                     Observe("applications.visible", vm.VisibleProducts.Count);
+                    Observe("applications.cvesNotAssessed", vm.Products.Where(p => p.CveProblem is not null).Select(p => p.Name).ToList());
                     Observe("applications.detailsShown", vm.HasSelectedProduct);
                     Observe("applications.selectedReplyShown", vm.HasSelectedProduct && vm.SelectedProductJson.Length > 0);
                     break;
@@ -231,7 +240,9 @@ internal static class SelfTest
             string before = vm.ConsoleResponse;
             vm.ConsoleRequest = """{ "input": { "method": 1 } }""";
             vm.SendCommand.Execute(null);
-            await WaitUntilAsync(() => vm.ConsoleResponse != before || vm.ConsoleConfirming, 30);
+            // The operating-system scan runs after the main scan and the SDK answers one call at
+            // a time, so this request can wait a few minutes behind it.
+            await WaitUntilAsync(() => vm.ConsoleResponse != before || vm.ConsoleConfirming, 300);
 
             if (vm.ConsoleConfirming)
             {
@@ -367,7 +378,7 @@ internal static class SelfTest
             }
 
             var saved = new JsonArray();
-            foreach (string text in texts.Distinct().Take(400)) saved.Add(Shorten(text, 300));
+            foreach (string text in texts.Distinct().Take(400)) saved.Add((JsonNode)Shorten(text, 300));
             _pageText[page] = saved;
             Observe("text." + page, string.Join("\n", texts.Distinct()));
         }
@@ -421,7 +432,7 @@ internal static class SelfTest
                 if (why is null) { passed++; lines.AppendLine($"  pass  {id}{note}"); }
                 else { failed++; lines.AppendLine($"  FAIL  {id}: {why}{note}"); }
 
-                results.Add(new JsonObject { ["id"] = id, ["passed"] = why is null, ["problem"] = why, ["note"] = check["note"]?.DeepClone() });
+                results.Add((JsonNode)new JsonObject { ["id"] = id, ["passed"] = why is null, ["problem"] = why, ["note"] = check["note"]?.DeepClone() });
             }
 
             lines.AppendLine();
@@ -477,7 +488,7 @@ internal static class SelfTest
         private void Observe(string id, IReadOnlyList<string> values)
         {
             var array = new JsonArray();
-            foreach (string value in values) array.Add(value);
+            foreach (string value in values) array.Add((JsonNode)value);
             _observed[id] = array;
         }
 

@@ -1,0 +1,109 @@
+//! The worker thread that owns the SDK. The window sends requests and gets records back, so
+//! the interface never waits on an SDK call.
+
+use std::collections::VecDeque;
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+use crate::sdk::{Call, Sdk, SdkLocation};
+
+/// What a call was for, so the window knows where to put the reply.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tag {
+    Setup,
+    Detect,
+    Version(i64),
+    Detail(i64, i64),
+    Device(i64),
+    License,
+    Developer,
+}
+
+#[derive(Clone, Debug)]
+pub struct Record {
+    pub tag: Tag,
+    pub label: String,
+    pub call: Call,
+}
+
+pub enum Request {
+    Setup,
+    Invoke { tag: Tag, label: String, json: String, urgent: bool },
+}
+
+pub enum Event {
+    /// Setup finished: the SDK and licence folders, or why it failed.
+    Setup(Result<SdkLocation, String>),
+    Call(Record),
+}
+
+pub struct Engine {
+    requests: Sender<Request>,
+    pub events: Receiver<Event>,
+}
+
+impl Engine {
+    /// `wake` is called after every event so the window repaints.
+    pub fn start(wake: impl Fn() + Send + 'static) -> Self {
+        let (requests, inbox) = channel::<Request>();
+        let (outbox, events) = channel::<Event>();
+        std::thread::Builder::new()
+            .name("oesis-sdk".into())
+            .spawn(move || worker(inbox, outbox, wake))
+            .expect("start the SDK thread");
+        Self { requests, events }
+    }
+
+    pub fn send(&self, request: Request) {
+        let _ = self.requests.send(request);
+    }
+}
+
+fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
+    let mut sdk: Option<Sdk> = None;
+    // What the user is looking at goes first; background work (versions) waits.
+    let mut urgent: VecDeque<Request> = VecDeque::new();
+    let mut background: VecDeque<Request> = VecDeque::new();
+
+    loop {
+        if urgent.is_empty() && background.is_empty() {
+            match inbox.recv() {
+                Ok(request) => sort(request, &mut urgent, &mut background),
+                Err(_) => return, // the window closed
+            }
+        }
+        while let Ok(request) = inbox.try_recv() {
+            sort(request, &mut urgent, &mut background);
+        }
+        let Some(request) = urgent.pop_front().or_else(|| background.pop_front()) else { continue };
+
+        let event = match request {
+            Request::Setup => {
+                sdk = None; // tears the old one down first
+                match SdkLocation::find(None, None).and_then(Sdk::open) {
+                    Ok((opened, call)) => {
+                        let location = opened.location.clone();
+                        sdk = Some(opened);
+                        let _ = outbox.send(Event::Call(Record { tag: Tag::Setup, label: "wa_api_setup".into(), call }));
+                        Event::Setup(Ok(location))
+                    }
+                    Err(message) => Event::Setup(Err(message)),
+                }
+            }
+            Request::Invoke { tag, label, json, .. } => match &sdk {
+                Some(sdk) => Event::Call(Record { tag, label, call: sdk.invoke(&json) }),
+                None => continue,
+            },
+        };
+        if outbox.send(event).is_err() {
+            return;
+        }
+        wake();
+    }
+}
+
+fn sort(request: Request, urgent: &mut VecDeque<Request>, background: &mut VecDeque<Request>) {
+    match &request {
+        Request::Invoke { urgent: false, .. } => background.push_back(request),
+        _ => urgent.push_back(request),
+    }
+}

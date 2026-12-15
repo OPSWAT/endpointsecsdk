@@ -19,11 +19,11 @@ public sealed record PosturePolicy(
 {
     /// <summary>Writes the policy back to a JSON file.</summary>
     public void Save(string path) =>
-        File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(path, JsonSerializer.Serialize(this, StoredJson.Indented.PosturePolicy));
 
     /// <summary>Reads a policy from a JSON file such as sample-policy.json.</summary>
     public static PosturePolicy Load(string path) =>
-        JsonSerializer.Deserialize<PosturePolicy>(File.ReadAllText(path))
+        JsonSerializer.Deserialize(File.ReadAllText(path), StoredJson.Default.PosturePolicy)
         ?? throw new OesisException($"{path} is empty.");
 }
 

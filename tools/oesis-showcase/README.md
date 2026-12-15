@@ -48,26 +48,49 @@ Options: `--no-update` skips the SDK update check at launch.
 In this order:
 
 1. The folders named by the environment variables `OESIS_SDK_DIR` (the folder containing `libwaapi`) and `OESIS_LICENSE_DIR`.
-2. Folders next to the app: `sdk/` for the SDK client files and `license/` for `license.cfg` and `pass_key.txt`. This is how a downloaded build is set up.
-3. The repository layout: `OPSWAT-SDK/client/<os>/<arch>/` and `eval-license/` under the folder that contains the file `sdkroot`.
+2. Folders next to the app: `sdk/` for the SDK client files and `license/` for `license.cfg` and `pass_key.txt`.
+3. The layout the SDK downloader produces: `OPSWAT-SDK/client/<os>/<arch>/` and `eval-license/` under the folder that contains the file `sdkroot`. That folder is the repository root, or an unzipped evaluator package (below).
+
+When something is missing, the app lists each missing file and the folder it belongs in, in a box at the top of the window. `--self-test` then exits with code 2 and a report that begins `NOT ASSESSED`.
 
 ## Download a build
 
-Self-contained builds need no .NET installation. Build them with:
+Evaluator packages need no .NET installation and no clone of this repository. Build them with:
 
 ```
-dotnet publish src/Oesis.Showcase -c Release -r win-x64   --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/win-x64
-dotnet publish src/Oesis.Showcase -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/linux-x64
+python packaging/package.py                 # win-x64 and linux-x64
+python packaging/package.py win-x64         # one platform
+python packaging/package.py --native        # a native build for the platform this runs on
 ```
 
-Zip each `dist/<platform>` folder and attach it to a GitHub release. To use a build:
+`--native` compiles the app ahead of time to machine code instead of bundling the .NET runtime: the ZIP is about half the size (about 20 MB instead of 41 MB for Windows) and the app is `OesisShowcase.exe` with three graphics libraries beside it. A native build can only be made on its own platform and needs that platform's C++ build tools (Visual Studio with "Desktop development with C++" on Windows). It writes `OESIS-Explorer-<version>-<platform>-native.zip`. The records the app saves as JSON use generated code for this reason: see `Oesis.Core/StoredJson.cs`.
 
-1. Unzip it.
-2. Put the SDK client files for that platform in a folder `sdk` next to the app (the contents of `OPSWAT-SDK/client/windows/x64`, for example).
-3. Put `license.cfg` and `pass_key.txt` in a folder `license` next to the app.
-4. Start `OesisShowcase.exe` (Windows) or `./OesisShowcase` (Linux).
+This needs the .NET 9 SDK and Python 3. It publishes self-contained single-file builds and writes, in `dist/` (git-ignored):
 
-The builds contain no SDK and no licence. The catalog pages, the full Console method list and the Build page also need the SDK's `extract` folder; without it they say what is missing and the rest of the app works.
+```
+OESIS-Explorer-<version>-win-x64.zip
+OESIS-Explorer-<version>-linux-x64.zip
+SHA256SUMS.txt
+```
+
+The version is `<Version>` in `Directory.Build.props`. Each ZIP unpacks to one folder:
+
+```
+OESIS-Explorer-<version>-<platform>/
+  START-HERE.txt             what to do, in three steps
+  OesisShowcase.exe          the app (OesisShowcase on Linux)
+  get-started.bat            runs the SDK downloader (get-started.sh on Linux)
+  eval-license/              the evaluator puts license.cfg, pass_key.txt and download_token.txt here
+  sdk-downloader/script/src  this repository's SDK downloader
+  sdkroot                    marks the folder as the root for the downloader and the app
+  sample-policy.json
+```
+
+The evaluator copies the three files from their evaluation package into `eval-license`, runs `get-started`, and starts the app. The downloader creates `OPSWAT-SDK` beside the app (about 1.7 GB to download, about 7 GB on disk), which is rule 3 above, so the app, the catalog pages and "Update SDK and data" work as they do in the repository. The downloader needs Python 3 with `requests`; `get-started.bat` offers to install Python with winget when it is missing.
+
+The packages never contain the OESIS SDK, the catalog or licence material. `package.py` adds files by name only, then checks the finished ZIP and refuses to keep it if it holds `license.cfg`, `pass_key.txt`, `download_token.txt`, `download_status.json`, a log, an SDK library or a data file. The SDK downloader does not print the download token and saves its links in `download_status.json` without it.
+
+The catalog pages, the full Console method list and the Build page need `OPSWAT-SDK/extract`; without it they say which file is missing and the rest of the app works. `START-HERE.txt` lists which pages those are.
 
 ## What each page shows
 
@@ -234,7 +257,7 @@ Not every method works with every product. `GetRealTimeProtectionState` only mak
 
 The SDK's support chart (`moby.json`, shown on the Posture Catalog page) lists the methods each product signature answers, as `enabled_controls`. The Console uses it in both directions:
 
-- Choose a method, and the Application list shows only the installed applications that support it.
+- Choose a method, and the note under the pickers says how many installed applications support it. Every installed application can still be chosen; tick **Only applications that support this method** to list only those.
 - Tick **Only methods this application supports**, and the Method list shows only what the chosen application answers.
 
 Some methods need Administrator (root on macOS and Linux) for some products and not for others; for example `GetLastScanTime` needs it for Windows Defender. The detailed support chart (`extract/<os>/docs/support_charts/raw_json.js`) records this per product and method as `admin_required`. The Posture Catalog marks those methods and the Console says whether the chosen method needs Administrator for the chosen application.

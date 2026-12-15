@@ -1,0 +1,19 @@
+[package]
+name = "oesis-assessment-tool"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform OESIS Framework endpoint assessment tool (Rust port of OESISEndpointAssessmentTool)"
+authors = ["Chris Seiler — OPSWAT OEM Field CTO"]
+license = "MIT"
+
+[dependencies]
+eframe = "0.31"
+egui_extras = "0.31"
+libloading = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

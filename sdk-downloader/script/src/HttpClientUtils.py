@@ -2,6 +2,7 @@ import os
 import hashlib
 import logging
 from DependencyUtils import DependencyUtils
+from Util import Util
 
 requests = DependencyUtils.import_required_module("requests")
 
@@ -38,7 +39,7 @@ class HttpClientUtils:
                 logging.info("Checksum Validation did not occur because there was no 256 key")
                 return True
         else:
-            print(f"Download Failed URL: {url}")
+            print(f"Download Failed URL: {Util.redact(url)}")
             return False
 
     @staticmethod
@@ -54,7 +55,7 @@ class HttpClientUtils:
             size = int(cl) if cl is not None and str(cl).isdigit() else None
             return size, last_modified
         except Exception as e:
-            print(f"  HEAD request failed ({e}); will download to be safe.")
+            print(f"  HEAD request failed ({Util.redact(e)}); will download to be safe.")
             return None, None
 
     @staticmethod
@@ -85,12 +86,12 @@ class HttpClientUtils:
             resp.close()
             return probe_size, last_modified
         except Exception as e:
-            print(f"  Size probe (ranged GET) failed ({e}).")
+            print(f"  Size probe (ranged GET) failed ({Util.redact(e)}).")
             return None, last_modified
 
     @staticmethod
     def download_file_synchronous(url: str, dest_path: str):
-        logging.info(f"Downloading URL: {url}")
+        logging.info(f"Downloading URL: {Util.redact(url)}")
         logging.info(f"Downloading: {dest_path}")
         if os.path.exists(dest_path):
             os.remove(dest_path)
@@ -98,8 +99,12 @@ class HttpClientUtils:
 
     @staticmethod
     def download_file_task(url: str, file_name: str):
-        response = requests.get(url, stream=True)
-        response.raise_for_status()
+        try:
+            response = requests.get(url, stream=True)
+            response.raise_for_status()
+        except requests.RequestException as e:
+            # The library's message quotes the URL, token included. Raise a clean one instead.
+            raise RuntimeError(f"Download failed: {Util.redact(e)}") from None
         with open(file_name, "wb") as f:
             for chunk in response.iter_content(chunk_size=8192):
                 if chunk:

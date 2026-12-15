@@ -96,7 +96,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
                   <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemCveRow" Width="110" />
-                  <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="70" />
+                  <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="84" />
                   <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:SystemCveRow" Width="*" />
                 </DataGrid.Columns>
               </DataGrid>
@@ -129,7 +129,7 @@
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTextColumn Header="SEVERITY" Binding="{Binding Severity}" x:DataType="vm:SystemCveRow" Width="110" />
-              <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="70" />
+              <DataGridTextColumn Header="CVSS" Binding="{Binding Cvss}" x:DataType="vm:SystemCveRow" Width="84" />
               <DataGridTextColumn Header="FIXED BY" Binding="{Binding FixedBy}" x:DataType="vm:SystemCveRow" Width="170" />
               <DataGridTextColumn Header="PUBLISHED" Binding="{Binding Published}" x:DataType="vm:SystemCveRow" Width="115" />
               <DataGridTextColumn Header="DESCRIPTION" Binding="{Binding Description}" x:DataType="vm:SystemCveRow" Width="*" />

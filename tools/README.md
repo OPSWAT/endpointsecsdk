@@ -11,6 +11,7 @@ This directory contains higher-level utilities that demonstrate advanced use of 
 | [posture](posture/README.md) | C# / .NET (WinForms, Windows) | Endpoint posture/compliance demo — security score, policy validation, geolocation, and browser plugin checks via the OESIS Compliance module. |
 | [vapm-scanner](vapm-scanner/README.md) | C# / .NET (WinForms, Windows) | Vulnerability And Patch Management scanner (`AcmeScanner`) — scans installed products for CVEs and missing patches, browses the OESIS catalog, and can auto-patch. Exports CSV. |
 | [python-vapm-scanner](python-vapm-scanner/README.md) | Python (Windows/macOS/Linux) | Vulnerability And Patch Management scanner in Python, with `endpoint-assessment` (live SDK) and `centralized-assessment` (offline catalog mapping) modes, plus `scan-all-workflows.py` to run both and diff them. |
+| [oesis-assessment-tool](oesis-assessment-tool/README.md) | Rust (Windows/macOS/Linux) | Native port of the OESIS Endpoint Assessment Tool — detects products, shows their state, runs any SDK method from a Developer page, device and licence information, and a call log. Also runs as a command-line tool with JSON output. |
 | [catalog-lookup](catalog-lookup/README.md) | Python (Windows/macOS/Linux) | Command-line lookups against the OESIS "Analog" offline catalog — find a **KB**, **CVE**, application **signature** (by name), **patch** (by signature, patch UUID, package UUID, or bulletin), or **CPE**, and show the associated details. |
 
 ## Prerequisites
