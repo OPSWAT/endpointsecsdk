@@ -31,10 +31,16 @@ namespace VAPMAdapter.OESIS
 
             for (int i = 0; i < products.Count; i++)
             {
+                // Read each field on its own: a WinGet-sourced product may have no numeric
+                // signature, product block or vendor block, and it must still be listed.
+                JObject entry = (JObject)products[i];
+                JToken signature = entry["signature"];
+
                 Product newProduct = new Product();
-                newProduct.signatureId = products[i].signature;
-                newProduct.name = (string)products[i].product.name;
-                newProduct.vendor = (string)products[i].vendor.name;
+                newProduct.signatureId = signature != null && signature.Type == JTokenType.Integer ? signature.ToString() : "";
+                newProduct.name = (string)entry.SelectToken("product.name") ?? (string)entry["sig_name"] ?? "";
+                newProduct.vendor = (string)entry.SelectToken("vendor.name") ?? "";
+                newProduct.dataSource = (string)entry["data_source"] ?? "opswat";
                 result.Add(newProduct);
             }
 

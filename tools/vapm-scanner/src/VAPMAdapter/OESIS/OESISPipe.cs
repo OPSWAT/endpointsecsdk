@@ -87,10 +87,14 @@ namespace VAPMAdapter.OESIS
         // This will return JSON for all of the products found in the system
         // https://software.opswat.com/OESIS_V4/html/c_method.html
         // on the left select OESIS Core/Discover Products
+        //
+        // "enable_winget_source" also lists the applications Windows Package Manager (WinGet) knows,
+        // next to the OPSWAT-curated products. Each product then carries "data_source": "opswat" or
+        // "winget". Windows only; the SDK ignores the flag on other platforms.
         public static string DetectProducts()
         {
             string result = "";
-            string json_in = "{\"input\": { \"method\": 0 } }";
+            string json_in = "{\"input\": { \"method\": 0, \"enable_winget_source\": true } }";
             int rc = Invoke(json_in, out result);
 
             if (rc < 0)

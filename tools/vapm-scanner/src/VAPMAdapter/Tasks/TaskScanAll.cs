@@ -173,23 +173,59 @@ namespace VAPMAdapter.Tasks
             //
             // Iterate through all the different products and check for vulnerabilities
             //
+            // Every detected product is listed. The SDK cannot answer every question for every
+            // product (no patch data, no CVE data, a version it cannot read), so each call is
+            // tried on its own: a failed one leaves that part "Not assessed" instead of dropping
+            // the product from the results.
+            //
             foreach (Product current in productList)
             {
-                try
-                {
-                    ProductScanResult productScanResult = new ProductScanResult();
-                    current.versionDetail = GetVersion(current);
+                ProductScanResult productScanResult = new ProductScanResult();
+                productScanResult.product = current;
+                productScanResult.cveDetailList = new List<CVEDetail>();
+                productScanResult.installDetail = new List<InstallerDetail>();
+                productScanResult.patchLevelDetail = new PatchLevelDetail { latestVersion = "", isLatest = true };
+                productScanResult.cveJson = "";
+                current.versionDetail = new VersionDetail { version = "", architecture = "", language = "" };
 
-                    productScanResult.product = current;
-                    productScanResult.patchLevelDetail = GetPatchLevel(current);
-                    productScanResult.cveDetailList = GetVulnerabilities(current,out productScanResult.cveJson);
-                    productScanResult.installDetail = GetInstallDetailListForScan(current);
-                    result.Add(current.signatureId.ToString(), productScanResult);
-                }
-                catch (Exception e)
+                if (string.IsNullOrEmpty(current.signatureId))
                 {
-                    Logger.Log("Unable to retrieve Vulnerability for: " + current.signatureId + ":" + e);
+                    // No signature: the per-product methods cannot be called for it.
+                    productScanResult.patchLevelAssessed = false;
+                    productScanResult.cvesAssessed = false;
+                    Logger.Log("{0, 5} {1,-50} {2,-10}", "-", current.name, "Not assessed (" + current.dataSource + ", no signature)");
                 }
+                else
+                {
+                    try { current.versionDetail = GetVersion(current); }
+                    catch (Exception e) { Logger.Log("Version not available for " + current.signatureId + " " + current.name + ": " + e.Message); }
+
+                    try { productScanResult.patchLevelDetail = GetPatchLevel(current); }
+                    catch (Exception e)
+                    {
+                        productScanResult.patchLevelAssessed = false;
+                        Logger.Log("Patch level not assessed for " + current.signatureId + " " + current.name + ": " + e.Message);
+                    }
+
+                    try { productScanResult.cveDetailList = GetVulnerabilities(current, out productScanResult.cveJson); }
+                    catch (Exception e)
+                    {
+                        productScanResult.cvesAssessed = false;
+                        productScanResult.cveDetailList = new List<CVEDetail>();
+                        Logger.Log("CVEs not assessed for " + current.signatureId + " " + current.name + ": " + e.Message);
+                    }
+
+                    try { productScanResult.installDetail = GetInstallDetailListForScan(current); }
+                    catch (Exception e) { Logger.Log("Installer not available for " + current.signatureId + " " + current.name + ": " + e.Message); }
+                }
+
+                string key = string.IsNullOrEmpty(current.signatureId) ? current.dataSource + ":" + current.name : current.signatureId;
+                for (int copy = 2; result.ContainsKey(key); copy++)
+                {
+                    key = (string.IsNullOrEmpty(current.signatureId) ? current.dataSource + ":" + current.name : current.signatureId) + "#" + copy;
+                }
+                productScanResult.key = key;
+                result.Add(key, productScanResult);
             }
 
             OESISPipe.Teardown();
