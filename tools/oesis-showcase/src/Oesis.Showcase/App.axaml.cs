@@ -1,6 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Oesis.Core;
 using Oesis.Showcase.ViewModels;
 
@@ -25,8 +28,19 @@ public partial class App : Application
                 return;
             }
 
+            Control.LoadedEvent.AddClassHandler<DataGrid>((table, _) => KeepHeadingsWhole(table));
+
             var viewModel = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
+
+            // Developer aid: "--window 1366x768" opens the window at that size, to check a small screen.
+            int window = Array.IndexOf(arguments, "--window");
+            string[] size = window >= 0 && window + 1 < arguments.Length ? arguments[window + 1].Split('x') : [];
+            if (size.Length == 2 && double.TryParse(size[0], out double width) && double.TryParse(size[1], out double height))
+            {
+                desktop.MainWindow.Width = width;
+                desktop.MainWindow.Height = height;
+            }
             desktop.ShutdownRequested += (_, _) => viewModel.Dispose();
             // macOS and Linux: end the process directly, because the SDK engine crashes during
             // a normal exit there. Everything is saved by now. See Oesis.Core/ProcessExit.cs.
@@ -49,5 +63,26 @@ public partial class App : Application
             _ = viewModel.StartAsync(updateSdk);
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // A table that is narrower than its columns makes them narrower, the right-hand ones first,
+    // which cuts their headings off ("UPDATED" becomes "UPI"). So no column may get narrower than
+    // its heading: the table then scrolls sideways instead.
+    private static void KeepHeadingsWhole(DataGrid table)
+    {
+        const double headingFontSize = 11;      // DataGridColumnHeader in App.axaml
+        const double paddingAndSortArrow = 46;  // 12 of padding and the 32-wide sort arrow, rounded up
+        var typeface = new Typeface(table.FontFamily, FontStyle.Normal, FontWeight.SemiBold);
+
+        foreach (DataGridColumn column in table.Columns)
+        {
+            if (column.Header is not string heading || heading.Length == 0) continue;
+
+            using var layout = new TextLayout(heading, typeface, headingFontSize, null);
+            double needed = Math.Ceiling(layout.WidthIncludingTrailingWhitespace) + paddingAndSortArrow;
+            // Never wider than the width the page gave the column, or the column would grow.
+            if (column.Width.IsAbsolute) needed = Math.Min(needed, column.Width.Value);
+            if (needed > column.MinWidth) column.MinWidth = needed;
+        }
     }
 }

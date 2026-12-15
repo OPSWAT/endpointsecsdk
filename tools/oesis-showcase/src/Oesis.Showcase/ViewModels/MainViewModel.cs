@@ -409,6 +409,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Ui(() =>
             {
                 row.Version = version;
+                row.CveProblem = found.Problem;
                 row.Cves = found.Cves.Select(c => new CveRow(c, row.Name) { Owner = row }).ToArray();
                 row.VulnerabilityJson = found.Json;
                 row.InstallerJson = installerJson;
@@ -2030,8 +2031,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private HashSet<string> _chartMethods = [];
     private bool _syncingConsole;
 
-    /// <summary>The installed applications the chosen method works with.</summary>
+    /// <summary>
+    /// The installed applications that can be chosen: all of them, or with the box ticked only
+    /// the ones the support chart lists for the chosen method.
+    /// </summary>
     public ObservableCollection<ProductRow> ConsoleApplications { get; } = [];
+
+    private bool _consoleOnlySupportingApplications;
+    /// <summary>When ticked, the application list shows only what the support chart lists for the chosen method.</summary>
+    public bool ConsoleOnlySupportingApplications
+    {
+        get => _consoleOnlySupportingApplications;
+        set { Set(ref _consoleOnlySupportingApplications, value); ShowConsoleApplications(); }
+    }
+
+    /// <summary>The heading of the application picker, which says when the method does not use one.</summary>
+    public string ConsoleApplicationLabel => ConsoleMethod.NeedsSignature ? "APPLICATION" : "APPLICATION  ·  NOT USED BY THIS METHOD";
 
     private bool _consoleOnlySupportedMethods;
     /// <summary>When ticked, the method list shows only what the chosen application supports.</summary>
@@ -2072,7 +2087,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         !_chartMethods.Contains(method.Name) ||
         (_chartBySignature.TryGetValue(application.Product.Signature, out CatalogRow? chart) && chart.Entry.Methods.Contains(method.Name));
 
-    /// <summary>Fills the application picker with the applications the chosen method works with.</summary>
+    /// <summary>
+    /// Fills the application picker. Every installed application can be chosen, because the
+    /// support chart is a guide and a developer may want to see what the SDK answers for any
+    /// product; the box limits the list to the applications the chart lists for the method.
+    /// </summary>
     private void ShowConsoleApplications()
     {
         if (_syncingConsole) return;
@@ -2081,7 +2100,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             ConsoleApplications.Clear();
-            IEnumerable<ProductRow> applications = Products.Where(a => !ConsoleMethod.NeedsSignature || Supports(a, ConsoleMethod));
+            IEnumerable<ProductRow> applications = Products.Where(a =>
+                !ConsoleOnlySupportingApplications || !ConsoleMethod.NeedsSignature || Supports(a, ConsoleMethod));
             applications = ConsoleSortById
                 ? applications.OrderBy(a => a.Product.Signature)
                 : applications.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase);
@@ -2093,10 +2113,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         ConsoleProduct = previous is not null && ConsoleApplications.Contains(previous) ? previous : ConsoleApplications.FirstOrDefault();
 
+        int supporting = Products.Count(a => Supports(a, ConsoleMethod));
         ConsoleSupportNote =
             !ConsoleMethod.NeedsSignature ? "" :
-            !_chartMethods.Contains(ConsoleMethod.Name) ? "The support chart does not limit this method to particular products, so every installed application is listed." :
-            $"{ConsoleApplications.Count} of {Products.Count} installed applications support {ConsoleMethod.Name}, according to the support chart.";
+            !_chartMethods.Contains(ConsoleMethod.Name) ? "The support chart does not limit this method to particular products." :
+            $"{supporting} of {Products.Count} installed applications support {ConsoleMethod.Name}, according to the support chart." +
+            (ConsoleOnlySupportingApplications ? "" : " All of them are listed; for the others the SDK usually answers that the method is not supported.");
     }
 
     /// <summary>The page of the SDK method reference for the chosen method.</summary>
@@ -2130,6 +2152,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ConsoleConfirming = false;
             ShowConsoleApplications();
             Changed(nameof(ConsoleAdminNote));
+            Changed(nameof(ConsoleApplicationLabel));
             Changed(nameof(ConsolePurpose)); Changed(nameof(ConsoleInputs)); Changed(nameof(ConsoleWarning)); Changed(nameof(ConsoleDocumentation)); Changed(nameof(ConsoleDocumentationLabel));
             BuildConsoleRequest();
         }

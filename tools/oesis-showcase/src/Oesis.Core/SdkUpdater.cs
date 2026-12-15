@@ -24,8 +24,10 @@ public sealed record UpdateCheck(
 ///      (analog.zip holds the catalogue and the data files: v2mod.dat, patch.dat, ...)
 ///   3. extracts them and copies the client files into OPSWAT-SDK/client
 ///
-/// Every download uses the token in eval-license/download_token.txt. This class never reads
-/// the token, and it drops any output line that could contain it.
+/// Every download uses the token in eval-license/download_token.txt. The downloader never
+/// prints the token or saves it in download_status.json. This class reads the token only to
+/// ask the server for a file's size, never shows, logs or returns it, and drops any downloader
+/// output line that could contain it.
 ///
 /// Dispose the OesisClient first: the SDK libraries cannot be replaced while they are loaded.
 /// </summary>
@@ -48,8 +50,9 @@ public static class SdkUpdater
     /// size and date, which are compared with what the SDK downloader recorded in download_status.json. analog.zip is the data that changes most
     /// often (it is over 1 GB), so its size is a cheap sign that an update is worth fetching.
     ///
-    /// The download link carries the download token. It is read from download_status.json, used
-    /// for this one request, and never logged, shown or returned.
+    /// The download link carries the download token. The link comes from download_status.json
+    /// and the token from download_token.txt; they are joined in memory for this one request
+    /// and never logged, shown or returned.
     /// </summary>
     public static Task<UpdateCheck> CheckAnalogAsync(SdkLocation sdk, CancellationToken cancel = default) =>
         CheckFileAsync(sdk, "analog.zip", cancel);
@@ -74,8 +77,20 @@ public static class SdkUpdater
         {
             return new UpdateCheck(file, false, false, 0, 0, null, $"download_status.json has no record of {file}.");
         }
-        if (!link.Contains('?'))
-            return new UpdateCheck(file, false, false, 0, downloaded, null, $"This machine has no download link for {file} (the link with its token is not stored here).");
+        // The downloader saves the link without the token, so the token is added here from
+        // download_token.txt, in memory, for this one request. (A status file written by an
+        // older downloader still has it in the link.)
+        if (!link.Contains("token=", StringComparison.OrdinalIgnoreCase))
+        {
+            string tokenFile = Path.Combine(sdk.LicenseDirectory, "download_token.txt");
+            string token = "";
+            try { if (File.Exists(tokenFile)) token = File.ReadAllText(tokenFile).Trim(); }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException) { }
+            if (link.Length == 0 || token.Length == 0)
+                return new UpdateCheck(file, false, false, 0, downloaded, null,
+                    $"download_token.txt was not found in {sdk.LicenseDirectory}, so the server cannot be asked about {file}.");
+            link += (link.Contains('?') ? "&" : "?") + "token=" + Uri.EscapeDataString(token);
+        }
 
         try
         {

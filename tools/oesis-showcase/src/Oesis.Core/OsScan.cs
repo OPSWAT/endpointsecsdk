@@ -43,14 +43,14 @@ public sealed record OsScanReplies(
     public void Save()
     {
         Directory.CreateDirectory(OesisLog.DataFolder);
-        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this));
+        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, StoredJson.Default.OsScanReplies));
     }
 
     public static OsScanReplies? Load()
     {
         try
         {
-            return System.IO.File.Exists(File) ? JsonSerializer.Deserialize<OsScanReplies>(System.IO.File.ReadAllText(File)) : null;
+            return System.IO.File.Exists(File) ? JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), StoredJson.Default.OsScanReplies) : null;
         }
         catch (Exception problem) when (problem is JsonException or IOException)
         {

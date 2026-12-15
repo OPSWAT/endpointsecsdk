@@ -3,11 +3,16 @@ import os
 
 from datetime import datetime
 
+from Util import Util
+
 
 class DownloadStatus:
     """Persistent record of what has been downloaded, so subsequent runs can skip files whose
     size hasn't changed on the server. Stored as download_status.json at the SDK root (next to
     the extract/ and client/ directories, so it survives the per-run archive cleanup).
+
+    The URL is saved without the download token: this file is a diagnostic record and must
+    never hold the token (older copies that do are cleaned when they are loaded).
 
     Each entry records the file's size, the URL, the server Last-Modified (when the server
     provides it), and the local update time — i.e. the size of each file downloaded and the
@@ -28,6 +33,9 @@ class DownloadStatus:
                 with open(self.path, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 self.files = data.get("files", {}) or {}
+                for rec in self.files.values():   # written by an older downloader
+                    if isinstance(rec, dict) and rec.get("url"):
+                        rec["url"] = Util.without_token(rec["url"])
                 print(f"Loaded download status: {len(self.files)} file(s) known "
                       f"(last generated {data.get('generated_at', 'unknown')})")
             except (ValueError, OSError) as e:
@@ -44,7 +52,7 @@ class DownloadStatus:
     def record(self, key, url, size, sha256=None, server_last_modified=None):
         self.files[key] = {
             "size":                 size,
-            "url":                  url,
+            "url":                  Util.without_token(url),
             "sha256":               sha256,
             "server_last_modified": server_last_modified,
             "updated_at":           datetime.now().isoformat(timespec="seconds"),

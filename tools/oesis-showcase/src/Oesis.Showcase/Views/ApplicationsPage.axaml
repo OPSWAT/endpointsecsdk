@@ -38,7 +38,7 @@
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="CATEGORY" Binding="{Binding Categories}" x:DataType="vm:ProductRow" Width="190" />
           <DataGridTextColumn Header="INSTALLED" Binding="{Binding Version}" x:DataType="vm:ProductRow" Width="170" />
-          <DataGridTemplateColumn Header="CVES" SortMemberPath="CveCount" Width="90">
+          <DataGridTemplateColumn Header="CVES" SortMemberPath="CveCount" Width="124">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate x:DataType="vm:ProductRow">
                 <!-- Click the count for the whole GetProductVulnerability result -->
@@ -98,12 +98,12 @@
             <Button Click="ShowProductJson" Background="Transparent" Padding="0" Cursor="Hand"
                     ToolTip.Tip="Show the result of GetProductVulnerability for this application">
               <TextBlock Classes="label" Margin="0" TextDecorations="Underline">
-                <Run Text="CVES FOUND: " /><Run Text="{Binding CveCount}" />
+                <Run Text="CVES FOUND: " /><Run Text="{Binding CveCountText}" />
               </TextBlock>
             </Button>
             <TextBlock Text="CLICK THE TOTAL FOR THE WHOLE RESULT, OR ONE CVE FOR ITS ENTRY" Classes="label" Margin="0" VerticalAlignment="Center" />
           </StackPanel>
-          <TextBlock Grid.Row="1" Text="None found in the installed version." Classes="muted" IsVisible="{Binding !HasCves}" />
+          <TextBlock Grid.Row="1" Text="{Binding NoCvesText}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !HasCves}" />
           <!-- A ListBox creates only the rows on screen. An application can have over a thousand CVEs. -->
           <ListBox Grid.Row="1" IsVisible="{Binding HasCves}" ItemsSource="{Binding Cves}" Background="Transparent" Padding="0"
                    SelectionChanged="ShowCveJson">

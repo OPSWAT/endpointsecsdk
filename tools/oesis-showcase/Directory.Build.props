@@ -6,5 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- The version in the package names that packaging/package.py builds. -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
 </Project>

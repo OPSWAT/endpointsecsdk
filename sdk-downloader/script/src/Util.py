@@ -4,6 +4,7 @@ import zipfile
 import tarfile
 import tempfile
 import json
+import re
 
 from datetime import datetime, timedelta
 
@@ -15,6 +16,17 @@ class Util:
     # loads the whole file into memory and inflates it on disk, which is impractical for the
     # huge catalog files (e.g. cves.json, vuln_system_associations.json).
     MAX_PRETTIFY_BYTES = 100 * 1024 * 1024  # 100 MB
+
+    @staticmethod
+    def redact(text):
+        """The text with any download token replaced, for anything printed or logged.
+        Download URLs carry the token, and so do the error messages that quote them."""
+        return re.sub(r"(token=)[^&\s\"')]+", r"\1<redacted>", str(text))
+
+    @staticmethod
+    def without_token(url):
+        """The URL with its token parameter removed, for anything saved to disk."""
+        return re.sub(r"[?&]token=[^&\s]*", "", str(url))
 
     @staticmethod
     def extract_tar(tar_file_path, dest_dir):

@@ -8,6 +8,20 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+  <!--
+    The native build (packaging/package.py -native, which passes -p:PublishAot=true): the app is
+    compiled ahead of time into machine code, with no .NET runtime inside.
+    - The app's own two assemblies are kept whole, so nothing a page binds to is trimmed away.
+    - JsonNode values (strings, numbers) still use System.Text.Json's built-in converters. The
+      records saved as files use generated code instead: see Oesis.Core/StoredJson.cs.
+  -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootAssembly Include="OesisShowcase" />
+    <TrimmerRootAssembly Include="Oesis.Core" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />

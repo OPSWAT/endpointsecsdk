@@ -83,7 +83,7 @@ public sealed record SystemCveMappings(
     public void Save()
     {
         Directory.CreateDirectory(OesisLog.DataFolder);
-        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this));
+        System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, StoredJson.Default.SystemCveMappings));
     }
 
     /// <summary>The saved count, when it was made from the files with this key.</summary>
@@ -92,7 +92,7 @@ public sealed record SystemCveMappings(
         try
         {
             SystemCveMappings? saved = System.IO.File.Exists(File)
-                ? JsonSerializer.Deserialize<SystemCveMappings>(System.IO.File.ReadAllText(File)) : null;
+                ? JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), StoredJson.Default.SystemCveMappings) : null;
             return saved?.FilesKey == filesKey ? saved : null;
         }
         catch (Exception problem) when (problem is JsonException or IOException)

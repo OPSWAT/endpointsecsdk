@@ -73,9 +73,29 @@ public sealed class ProductRow(Product product) : ObservableObject
         }
     }
 
+    private string? _cveProblem;
+
+    /// <summary>
+    /// Why the SDK could not check this application for CVEs, or null when it did. Such an
+    /// application is not assessed, which is not the same as having no CVEs.
+    /// </summary>
+    public string? CveProblem
+    {
+        get => _cveProblem;
+        set
+        {
+            Set(ref _cveProblem, value);
+            Changed(nameof(CveText)); Changed(nameof(CveCountText)); Changed(nameof(NoCvesText));
+        }
+    }
+
     public int CveCount => Cves.Count;
     public bool HasCves => CveCount > 0;
-    public string CveText => CveCount == 0 ? "None" : CveCount == 1 ? "1 CVE" : $"{CveCount} CVEs";
+    public string CveText => CveProblem is not null ? "Not assessed" : CveCount == 0 ? "None" : CveCount == 1 ? "1 CVE" : $"{CveCount} CVEs";
+    public string CveCountText => CveProblem is not null ? "NOT ASSESSED" : CveCount.ToString();
+    public string NoCvesText => CveProblem is null
+        ? "None found in the installed version."
+        : $"Not assessed: {CveProblem}. This does not mean the application has no CVEs.";
     public IBrush CveBrush => CveCount == 0 ? Palette.Muted : Palette.ForStatus(Cves[0].Severity);
 
     public bool HasInstaller => Installer is not null;

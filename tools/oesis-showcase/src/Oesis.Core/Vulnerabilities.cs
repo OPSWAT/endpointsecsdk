@@ -30,7 +30,14 @@ public sealed record Cve(
 }
 
 /// <summary>The CVEs of one product, plus the SDK's reply exactly as it was returned.</summary>
-public sealed record ProductVulnerabilities(IReadOnlyList<Cve> Cves, string Json);
+public sealed record ProductVulnerabilities(IReadOnlyList<Cve> Cves, string Json)
+{
+    /// <summary>
+    /// Why the SDK could not check this product, or null when it did. A product that could not
+    /// be checked is not assessed: it must never be shown as having no CVEs.
+    /// </summary>
+    public string? Problem { get; init; }
+}
 
 /// <summary>
 /// OESIS Vulnerability: which installed products have known CVEs.
@@ -55,6 +62,14 @@ public static class Vulnerabilities
     public static ProductVulnerabilities GetVulnerabilities(this OesisClient oesis, int signature)
     {
         OesisCall call = oesis.Invoke(50505, "GetProductVulnerability", new JsonObject { ["signature"] = signature });
+        if (!call.Succeeded)
+        {
+            string why = call.ReturnCode == -1020
+                ? "the SDK could not read the installed version"
+                : "the SDK could not check this application";
+            return new ProductVulnerabilities([], call.ResponseJson) { Problem = $"{why} (SDK code {call.ReturnCode})" };
+        }
+
         if (call.Result?["cves"] is not JsonArray cves) return new ProductVulnerabilities([], call.ResponseJson);
 
         var list = cves

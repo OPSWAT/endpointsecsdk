@@ -45,4 +45,9 @@ def main(args):
 
 if __name__ == "__main__":
     import sys
-    main(sys.argv)
+    try:
+        sys.exit(main(sys.argv))
+    except Exception as e:
+        # No traceback: it can quote a download URL, and the URL carries the token.
+        print(f"SDKDownloader failed: {Util.redact(e)}")
+        sys.exit(1)

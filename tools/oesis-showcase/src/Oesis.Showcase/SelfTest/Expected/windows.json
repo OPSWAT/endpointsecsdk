@@ -51,6 +51,6 @@
     {"id": "patchCatalog.cveDetection", "min": 100},
     {"id": "patchCatalog.automaticPatch", "min": 100},
     {"id": "patchCatalog.appRemover", "min": 100},
-    {"id": "sdk.failedCalls", "subsetOf": ["1002:-12", "2000:-12", "2000:-28", "50300:-1026", "50902:-1067"], "note": "SDK calls that may fail on Windows, as method:code. Seen on the verification machine: 1002, 2000 and 50300 fail for individual products the method does not cover; 50902:-1067 means this device model is not in the driver catalogue. Any other entry is new: check it, then add it here if it is expected"}
+    {"id": "sdk.failedCalls", "subsetOf": ["1002:-12", "1002:-22", "2000:-12", "2000:-28", "50300:-1026", "50505:-1020", "50902:-1066", "50902:-1067", "50904:-1066"], "note": "SDK calls that may fail on Windows, as method:code. Seen on the verification machines: 1002, 2000 and 50300 fail for individual products the method does not cover (1002:-22 is an antimalware product that refuses the request); 50505:-1020 is an application whose version the SDK cannot read, shown as Not assessed; 50902:-1067 means this device model is not in the driver catalogue, 50902:-1066 that its vendor is not covered (a virtual machine), and 50904:-1066 that the driver CVE database has no data for it. Any other entry is new: check it, then add it here if it is expected"}
   ]
 }

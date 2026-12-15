@@ -48,7 +48,7 @@
         </ComboBox>
       </StackPanel>
       <StackPanel Grid.Column="2" Spacing="6">
-        <TextBlock Text="APPLICATION" Classes="label" />
+        <TextBlock Text="{Binding ConsoleApplicationLabel}" Classes="label" />
         <ComboBox ItemsSource="{Binding ConsoleApplications}" SelectedItem="{Binding ConsoleProduct}"
                   HorizontalAlignment="Stretch" MaxDropDownHeight="420" CornerRadius="8"
                   IsEnabled="{Binding ConsoleMethod.NeedsSignature}">
@@ -66,8 +66,12 @@
     <StackPanel Grid.Row="3" Margin="0,8,0,12" Spacing="8">
       <TextBlock Text="{Binding ConsolePurpose}" Classes="muted" TextWrapping="Wrap" />
       <DockPanel>
-        <CheckBox DockPanel.Dock="Right" Content="Only methods this application supports" IsChecked="{Binding ConsoleOnlySupportedMethods}"
-                  Margin="16,0,0,0" ToolTip.Tip="Limit the method list to what the support chart says the chosen application answers" />
+        <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0">
+          <CheckBox Content="Only methods this application supports" IsChecked="{Binding ConsoleOnlySupportedMethods}"
+                    ToolTip.Tip="Limit the method list to what the support chart says the chosen application answers" />
+          <CheckBox Content="Only applications that support this method" IsChecked="{Binding ConsoleOnlySupportingApplications}"
+                    ToolTip.Tip="Limit the application list to what the support chart lists for the chosen method. Unticked, every installed application can be chosen" />
+        </StackPanel>
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding ConsoleSupportNote}" Classes="muted" TextWrapping="Wrap" />
           <TextBlock Text="{Binding ConsoleAdminNote}" Classes="muted" TextWrapping="Wrap" />
