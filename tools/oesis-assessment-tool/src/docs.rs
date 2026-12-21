@@ -41,7 +41,7 @@ pub fn parse(text: &str) -> Option<Vec<DocMethod>> {
         value
             .get(key)
             .and_then(Value::as_array)
-            .map(|list| list.iter().map(|p| Param { name: word(p, "name"), kind: word(p, "type"), desc: word(p, "desc") }).collect())
+            .map(|list| list.iter().map(|p| Param { name: word(p, "name"), kind: word(p, "type"), desc: word(p, "desc"), optional: flag(p, "optional") }).collect())
             .unwrap_or_default()
     };
     let methods: Vec<DocMethod> = list

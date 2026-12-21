@@ -11,6 +11,7 @@ eframe = "0.31"
 egui_extras = { version = "0.31", features = ["image", "svg"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+memory-stats = "1"
 libloading = "0.8"
 ureq = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }

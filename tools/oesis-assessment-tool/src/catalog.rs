@@ -15,6 +15,9 @@ pub struct Param {
     pub kind: String,
     #[serde(default)]
     pub desc: String,
+    /// The caller may leave this input out.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

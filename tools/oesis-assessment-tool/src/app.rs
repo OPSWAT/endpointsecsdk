@@ -516,7 +516,9 @@ impl App {
         let mut text = serde_json::to_string(&Value::Object(params)).unwrap_or_else(|_| "{}".into());
         if let Some(method) = self.catalog.method(entry.id) {
             // Inputs the caller must supply get a placeholder of the right type.
-            for param in method.in_params.iter().filter(|p| !p.desc.trim_start().to_ascii_lowercase().starts_with("(optional)")) {
+            // Optional inputs are left out: a placeholder for one changes what the call does
+            // (an empty "categories" list makes DetectProducts ignore "category").
+            for param in method.in_params.iter().filter(|p| !p.optional && !p.desc.trim_start().to_ascii_lowercase().starts_with("(optional)")) {
                 add_param(&mut text, &param.name, &param.kind);
             }
         }
@@ -774,17 +776,17 @@ impl App {
                         let current = match self.selected_product() {
                             Some(p) if shown.len() > 1 => {
                                 let place = shown.iter().position(|&i| self.products[i].signature == p.signature).map_or(1, |n| n + 1);
-                                format!("{}   ({place} of {})", p.name, shown.len())
+                                format!("{} ({})   {place} of {}", p.name, p.signature, shown.len())
                             }
-                            Some(p) => p.name.clone(),
+                            Some(p) => format!("{} ({})", p.name, p.signature),
                             None => "No product".to_string(),
                         };
                         egui::ComboBox::from_id_salt("product").selected_text(RichText::new(current).size(14.5)).width(300.0).height(420.0).show_ui(ui, |ui| {
                             for &index in &shown {
                                 let product = &self.products[index];
                                 let text = match &product.version {
-                                    Some(version) => format!("{}   {version}", product.name),
-                                    None => product.name.clone(),
+                                    Some(version) => format!("{} ({})   {version}", product.name, product.signature),
+                                    None => format!("{} ({})", product.name, product.signature),
                                 };
                                 ui.selectable_value(&mut self.selected, Some(product.signature), text);
                             }
@@ -879,15 +881,17 @@ impl App {
                     let mut format = false;
                     let mut clear = false;
                     let mut copy_request = false;
+                    let mut copied: Option<&str> = None;
                     ui.columns(2, |columns| {
                         panel(&mut columns[0], "JSON-In", |ui| {
-                            copy_request = ui.add(secondary("Copy")).clicked();
+                            copy_request = copy_button(ui, "copy_in", "Copy", true);
                             format = ui.add(secondary("<>  Format")).clicked();
                         }, |ui| json_editor(ui, "json_in", &mut self.request_text));
                         panel(&mut columns[1], "JSON-Out", |ui| {
                             clear = ui.add(secondary("Clear")).clicked();
-                            if ui.add(secondary("Copy")).clicked() {
+                            if copy_button(ui, "copy_out", "Copy", true) {
                                 ui.ctx().copy_text(self.response_text.clone());
+                                copied = Some("JSON-Out");
                             }
                         }, |ui| {
                             let mut shown = self.response_text.as_str();
@@ -896,6 +900,10 @@ impl App {
                     });
                     if copy_request {
                         ui.ctx().copy_text(self.request_text.clone());
+                        copied = Some("JSON-In");
+                    }
+                    if let Some(what) = copied {
+                        self.status = format!("{what} copied to the clipboard");
                     }
                     if format {
                         match serde_json::from_str::<Value>(self.request_text.trim()) {
@@ -1160,7 +1168,7 @@ impl App {
                         let colour = if record.call.ok() { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
                         ui.colored_label(colour, format!("Return code {}", record.call.code));
                         ui.label(format!("{} ms", record.call.elapsed.as_millis()));
-                        if ui.button("Copy response").clicked() {
+                        if copy_button(ui, "copy_detail", "Copy response", false) {
                             ui.ctx().copy_text(record.call.pretty_response());
                         }
                     });
@@ -1282,10 +1290,10 @@ impl App {
             egui::TopBottomPanel::bottom("log_detail").resizable(true).default_height(320.0).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.strong(&record.label);
-                    if ui.button("Copy request").clicked() {
+                    if copy_button(ui, "copy_log_request", "Copy request", false) {
                         ui.ctx().copy_text(record.call.request.clone());
                     }
-                    if ui.button("Copy response").clicked() {
+                    if copy_button(ui, "copy_log_response", "Copy response", false) {
                         ui.ctx().copy_text(record.call.pretty_response());
                     }
                 });
@@ -1305,6 +1313,22 @@ impl App {
                 ui.label(format!("{} calls", self.log.len()));
                 clear = ui.button("Clear").clicked();
             });
+            // Memory of this process, which is where the SDK runs.
+            ui.horizontal(|ui| {
+                let megabytes = |bytes: u64| format!("{:.1} MB", bytes as f64 / 1_048_576.0);
+                let now = crate::engine::memory_now();
+                ui.label(RichText::new("Memory used").color(MUTED));
+                ui.label(bold(&now.map_or("not available".to_string(), megabytes), 15.0).color(INK));
+                let after: Vec<u64> = self.log.iter().filter_map(|r| r.memory).collect();
+                if let (Some(first), Some(highest)) = (after.first(), after.iter().max()) {
+                    ui.separator();
+                    ui.label(RichText::new(format!("after SDK start {}", megabytes(*first))).color(MUTED));
+                    ui.separator();
+                    ui.label(RichText::new(format!("highest after a call {}", megabytes(*highest))).color(MUTED));
+                }
+                // Keep the figure current while the page is open.
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            });
             ui.separator();
             let mut clicked = None;
             TableBuilder::new(ui)
@@ -1316,9 +1340,12 @@ impl App {
                 .column(Column::initial(300.0).clip(true))
                 .column(Column::exact(90.0))
                 .column(Column::exact(70.0))
+                .column(Column::exact(80.0))
+                .column(Column::exact(100.0))
+                .column(Column::exact(100.0))
                 .column(Column::remainder())
                 .header(22.0, |mut header| {
-                    for title in ["#", "Method", "Signature", "Code", "Time"] {
+                    for title in ["#", "Method", "Signature", "Code", "Time", "Memory after", "Change", ""] {
                         header.col(|ui| {
                             ui.strong(title);
                         });
@@ -1349,6 +1376,21 @@ impl App {
                         row.col(|ui| {
                             ui.label(format!("{} ms", record.call.elapsed.as_millis()));
                         });
+                        row.col(|ui| {
+                            if let Some(memory) = record.memory {
+                                ui.label(format!("{:.1} MB", memory as f64 / 1_048_576.0));
+                            }
+                        });
+                        row.col(|ui| {
+                            // Against the call before it; growth of 1 MB or more stands out.
+                            let before = index.checked_sub(1).and_then(|i| self.log[i].memory);
+                            if let (Some(memory), Some(before)) = (record.memory, before) {
+                                let change = (memory as f64 - before as f64) / 1_048_576.0;
+                                let colour = if change >= 1.0 { AMBER } else { MUTED };
+                                ui.colored_label(colour, format!("{change:+.1} MB"));
+                            }
+                        });
+                        row.col(|_| {});
                         if row.response().clicked() {
                             clicked = Some(index);
                         }
@@ -1514,6 +1556,31 @@ fn primary_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Respons
     let button = egui::Button::new(bold(text, 15.0).color(egui::Color32::WHITE)).fill(fill).stroke(egui::Stroke::NONE).corner_radius(7.0).min_size(egui::vec2(0.0, 38.0));
     let response = ui.add(button);
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response.on_hover_cursor(egui::CursorIcon::NotAllowed) }
+}
+
+/// A copy button that reads "Copied" in green for a moment after it is pressed, so the press
+/// is seen to have worked. Returns whether it was pressed; the caller does the copying.
+fn copy_button(ui: &mut egui::Ui, id: &str, label: &str, outlined: bool) -> bool {
+    const SHOWN: f64 = 1.6;
+    let id = egui::Id::new(("copied", id));
+    let now = ui.input(|i| i.time);
+    let pressed_at: Option<f64> = ui.data(|d| d.get_temp(id));
+    let recent = pressed_at.is_some_and(|at| now - at < SHOWN);
+    let button = match (recent, outlined) {
+        (true, true) => egui::Button::new(bold("✔  Copied", 13.5).color(GREEN)).fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0_f32, GREEN)).corner_radius(6.0),
+        (true, false) => egui::Button::new(RichText::new("✔  Copied").color(GREEN)),
+        (false, true) => secondary(label),
+        (false, false) => egui::Button::new(label),
+    };
+    let clicked = ui.add(button).clicked();
+    if clicked {
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    if recent || clicked {
+        // Come back to put the label back when the moment has passed.
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+    }
+    clicked
 }
 
 /// A white, outlined button.

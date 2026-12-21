@@ -23,6 +23,13 @@ pub struct Record {
     pub tag: Tag,
     pub label: String,
     pub call: Call,
+    /// Memory this process held right after the call, in bytes (the SDK runs inside it).
+    pub memory: Option<u64>,
+}
+
+/// The physical memory this process holds now, in bytes.
+pub fn memory_now() -> Option<u64> {
+    memory_stats::memory_stats().map(|m| m.physical_mem as u64)
 }
 
 pub enum Request {
@@ -83,14 +90,17 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
                     Ok((opened, call)) => {
                         let location = opened.location.clone();
                         sdk = Some(opened);
-                        let _ = outbox.send(Event::Call(Record { tag: Tag::Setup, label: "wa_api_setup".into(), call }));
+                        let _ = outbox.send(Event::Call(Record { tag: Tag::Setup, label: "wa_api_setup".into(), call, memory: memory_now() }));
                         Event::Setup(Ok(location))
                     }
                     Err(message) => Event::Setup(Err(message)),
                 }
             }
             Request::Invoke { tag, label, json, .. } => match &sdk {
-                Some(sdk) => Event::Call(Record { tag, label, call: sdk.invoke(&json) }),
+                Some(sdk) => {
+                    let call = sdk.invoke(&json);
+                    Event::Call(Record { tag, label, call, memory: memory_now() })
+                }
                 None => continue,
             },
         };
