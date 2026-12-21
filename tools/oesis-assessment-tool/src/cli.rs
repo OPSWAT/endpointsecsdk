@@ -13,14 +13,16 @@ OESIS Endpoint Assessment Tool
 
 Usage:
   oesis-assessment-tool                         open the window
-  oesis-assessment-tool gui [--view V] [--signature N]
-                                                open the window on a page (products, developer,
-                                                device, license, log) with a product selected
+  oesis-assessment-tool gui [--view V] [--signature N] [--run METHOD]
+                                                open the window on a page (home, developer, device,
+                                                license, log), select a product, run a method
   oesis-assessment-tool scan [--category N]     detect products and their versions
   oesis-assessment-tool invoke <method> [--signature N] [--params JSON]
                                                 call one SDK method (number or name)
   oesis-assessment-tool os-info                 operating system information
   oesis-assessment-tool license                 licence information
+  oesis-assessment-tool sdk-info                modules and versions the SDK reports at setup
+  oesis-assessment-tool update                  download the latest SDK and Analog catalogue data
   oesis-assessment-tool methods                 list the methods this tool knows
   oesis-assessment-tool categories              list the product categories
 
@@ -39,7 +41,8 @@ pub fn gui_options(args: &[String]) -> Result<crate::app::Startup, String> {
             ("--signature", Some(value)) => {
                 startup.signature = Some(value.parse().map_err(|_| "--signature must be a number".to_string())?)
             }
-            (other, _) => return Err(format!("gui: unexpected \"{other}\". Use --view V and --signature N.")),
+            ("--run", Some(value)) => startup.run = Some(value.clone()),
+            (other, _) => return Err(format!("gui: unexpected \"{other}\". Use --view V, --signature N and --run METHOD.")),
         }
     }
     Ok(startup)
@@ -94,7 +97,38 @@ fn run_inner(args: &[String]) -> Result<i32, String> {
             }
             return Ok(0);
         }
-        "scan" | "invoke" | "os-info" | "license" => {}
+        "update" => {
+            // Download the SDK and the Analog catalogue data into the SDK folder.
+            let target = options.get("sdk-dir").map(PathBuf::from).unwrap_or_else(SdkLocation::update_target);
+            let license_dir = options
+                .get("license-dir")
+                .map(PathBuf::from)
+                .or_else(SdkLocation::license_dir)
+                .ok_or("No licence folder with download_token.txt was found. Use --license-dir.")?;
+            println!("Updating {}", target.display());
+            let failed = std::cell::Cell::new(false);
+            let last = std::cell::Cell::new(std::time::Instant::now());
+            crate::update::run(crate::update::Plan { target, license_dir, in_use: false }, |progress| match progress {
+                crate::update::Progress::Step(text) => println!("{text}"),
+                crate::update::Progress::Bytes { file, done, total } => {
+                    if last.get().elapsed().as_secs() >= 5 || Some(done) == total {
+                        last.set(std::time::Instant::now());
+                        match total {
+                            Some(total) => println!("  {file}: {} of {} MB", done >> 20, total >> 20),
+                            None => println!("  {file}: {} MB", done >> 20),
+                        }
+                    }
+                }
+                crate::update::Progress::Done { files: 0, .. } => println!("Already up to date."),
+                crate::update::Progress::Done { files, .. } => println!("{files} files updated."),
+                crate::update::Progress::Failed(message) => {
+                    eprintln!("Update failed: {message}");
+                    failed.set(true);
+                }
+            });
+            return Ok(if failed.get() { 1 } else { 0 });
+        }
+        "scan" | "invoke" | "os-info" | "license" | "sdk-info" => {}
         other => return Err(format!("Unknown command \"{other}\".\n\n{HELP}")),
     }
 
@@ -102,7 +136,11 @@ fn run_inner(args: &[String]) -> Result<i32, String> {
         options.get("sdk-dir").map(PathBuf::from),
         options.get("license-dir").map(PathBuf::from),
     )?;
-    let (sdk, _) = Sdk::open(location)?;
+    let (sdk, setup) = Sdk::open(location)?;
+    if command == "sdk-info" {
+        println!("{}", setup.pretty_response());
+        return Ok(0);
+    }
 
     let print_call = |call: crate::sdk::Call| -> i32 {
         println!("{}", call.pretty_response());

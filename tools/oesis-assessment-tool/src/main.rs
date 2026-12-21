@@ -5,11 +5,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod cache;
 mod catalog;
 mod cli;
+mod docs;
 mod engine;
 mod model;
 mod sdk;
+mod update;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

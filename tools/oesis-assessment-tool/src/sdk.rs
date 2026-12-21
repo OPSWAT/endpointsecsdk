@@ -79,22 +79,16 @@ impl SdkLocation {
     /// the repository's SDK downloader produces (OPSWAT-SDK/client/... and eval-license under
     /// the folder that holds the marker file "sdkroot").
     pub fn find(sdk_override: Option<PathBuf>, license_override: Option<PathBuf>) -> Result<Self, String> {
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let exe_dir = exe_dir();
         let repo = repo_root(&exe_dir).or_else(|| std::env::current_dir().ok().and_then(|d| repo_root(&d)));
 
         let has_lib = |d: &Path| d.join(LIBRARY_NAME).is_file();
         let has_lic = |d: &Path| d.join("license.cfg").is_file();
 
-        let mut sdk_candidates: Vec<PathBuf> = Vec::new();
-        sdk_candidates.extend(sdk_override);
-        sdk_candidates.extend(std::env::var_os("OESIS_SDK_DIR").map(PathBuf::from));
-        sdk_candidates.push(exe_dir.join("sdk"));
-        sdk_candidates.push(exe_dir.clone());
-        if let Some(r) = &repo {
-            sdk_candidates.push(r.join("OPSWAT-SDK").join("client").join(platform_dir()));
+        let sdk_candidates = sdk_candidates(sdk_override);
+        // An update downloaded while the SDK was in use is put in place before loading.
+        for candidate in &sdk_candidates {
+            let _ = crate::update::apply_pending(candidate, std::time::Duration::from_secs(15));
         }
         let sdk_dir = sdk_candidates.iter().find(|d| has_lib(d)).cloned().ok_or_else(|| {
             format!(
@@ -121,6 +115,44 @@ impl SdkLocation {
 
         Ok(Self { sdk_dir, license_dir })
     }
+}
+
+impl SdkLocation {
+    /// The folder with the licence files, found without needing the SDK (used to download it).
+    pub fn license_dir() -> Option<PathBuf> {
+        let exe_dir = exe_dir();
+        let repo = repo_root(&exe_dir).or_else(|| std::env::current_dir().ok().and_then(|d| repo_root(&d)));
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        candidates.extend(std::env::var_os("OESIS_LICENSE_DIR").map(PathBuf::from));
+        candidates.push(exe_dir.join("license"));
+        candidates.push(exe_dir);
+        candidates.extend(repo.map(|r| r.join("eval-license")));
+        candidates.into_iter().find(|d| d.join("download_token.txt").is_file() || d.join("license.cfg").is_file())
+    }
+
+    /// Where an SDK download goes: the SDK folder in use, or "sdk" next to the program.
+    pub fn update_target() -> PathBuf {
+        sdk_candidates(None)
+            .into_iter()
+            .find(|d| d.join(LIBRARY_NAME).is_file())
+            .unwrap_or_else(|| exe_dir().join("sdk"))
+    }
+}
+
+fn exe_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn sdk_candidates(sdk_override: Option<PathBuf>) -> Vec<PathBuf> {
+    let exe_dir = exe_dir();
+    let repo = repo_root(&exe_dir).or_else(|| std::env::current_dir().ok().and_then(|d| repo_root(&d)));
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    candidates.extend(sdk_override);
+    candidates.extend(std::env::var_os("OESIS_SDK_DIR").map(PathBuf::from));
+    candidates.push(exe_dir.join("sdk"));
+    candidates.push(exe_dir);
+    candidates.extend(repo.map(|r| r.join("OPSWAT-SDK").join("client").join(platform_dir())));
+    candidates
 }
 
 fn list(dirs: &[PathBuf]) -> String {

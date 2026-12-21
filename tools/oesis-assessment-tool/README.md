@@ -7,22 +7,45 @@ command-line mode. It talks to the OESIS Framework SDK through the four `libwaap
 
 ## What it does
 
-| Page | What you get |
-|------|--------------|
-| Products | Every product the SDK detects, with vendor, version, signature and categories. Filter by category or search. Select a product to see its running state, install directories, product info and the read-only state methods for its categories (real-time protection, definitions, firewall, encryption, antiphishing, default browser, agent state...). |
-| Developer | Every SDK method with its description and parameters. Pick a product, edit the JSON parameters, run it, and see the request and the reply. Methods that change the endpoint (run, terminate, uninstall, update, delete...) need a tick before they run. |
-| Device | OS information, device identity, active user, PC model, CPU and RAM, components, disk space, password protection, virtual machine check. |
-| License | The SDK and licence folders in use and the licence the SDK reports. |
-| Call log | Every SDK call made this session, with return code, time, request and reply. |
+The home screen is an API console:
+
+- **Left:** the SDK's modules (OESIS Framework Core, Compliance, Cleanup, Device info,
+  Vulnerability, Diagnostic, WADriver, Privacy, Infection, Anti-screen capture, Anti-keylogger).
+- **Top:** Rescan, Update SDK, and a menu with the other pages.
+- **Product row:** pick the product the request is for; filter the list by category or search.
+- **API Console:** *Example payloads* lists the chosen module's methods and fills **JSON-In**
+  with a ready request. Edit it, press **Run request**, and the reply appears in **JSON-Out**.
+  A method that changes the endpoint (run, terminate, uninstall, update, delete...) asks first.
+
+The menu opens Device profile, License, Call log (every SDK call this session), Method reference
+(descriptions and parameters of each method) and details of the selected product.
 
 SDK calls run on a worker thread, so the window stays responsive during a scan.
 
+### Saved applications
+
+The detected applications are saved after each scan
+(`%LOCALAPPDATA%\OPSWAT\oesis-assessment-tool\products.json`, `~/Library/Caches/...` on macOS,
+`~/.cache/...` on Linux). The next start shows them at once and refreshes them in the background.
+
+### Updating the SDK and the Analog catalogue
+
+**Update SDK** (or `oesis-assessment-tool update`) downloads the latest SDK for this platform and
+the catalogue data (`v2mod.dat`, `patch.dat` and the other client data files from `analog.zip`,
+plus `libwaresource` from `compliance.zip`) into the SDK folder. It needs `download_token.txt`
+in the licence folder. An archive whose size has not changed since the last update is skipped,
+and only the client files are kept; the archives are deleted after unpacking. `analog.zip` is
+over 1 GB, so the first update takes a while.
+
+If the SDK is loaded, the new files wait in `<sdk folder>/.update` and replace the old ones when
+the tool restarts. With no SDK at all, the start-up error page offers **Download the SDK**, which
+puts it in a folder `sdk` next to the program.
+
 ## Not ported yet
 
-The original also has removal, manageability, advanced browser, process / file / connection
-multi-scanning, the collector and self-certification reports, proxy and MetaDefender key
-settings, and the bundled support chart. Their SDK methods can be run from the Developer page;
-the dedicated screens are not there yet.
+The original's dedicated screens for removal, manageability, advanced browser, process / file /
+connection multi-scanning, the collector and self-certification reports, proxy and MetaDefender
+key settings, and the bundled support chart. Their SDK methods can be run from the console.
 
 ## Build
 
@@ -54,6 +77,9 @@ when you need those methods.
 ```
 oesis-assessment-tool                                   open the window
 oesis-assessment-tool gui --view developer --signature 41
+oesis-assessment-tool gui --run GetVersion              open, then run a method from the module list
+oesis-assessment-tool update                            download the latest SDK and Analog data
+oesis-assessment-tool sdk-info                          modules and versions the SDK reports
 oesis-assessment-tool scan [--category N]               products and versions as JSON
 oesis-assessment-tool invoke <method> [--signature N] [--params JSON]
 oesis-assessment-tool os-info
@@ -75,7 +101,21 @@ the output (`... scan > products.json`, `... scan | Out-String`) to capture it r
 |------|---------|
 | `src/sdk.rs` | Loads `libwaapi`, finds the SDK and licence, wide-string conversion (UTF-16 on Windows, UTF-32 elsewhere). |
 | `src/engine.rs` | The worker thread that owns the SDK; urgent requests jump ahead of background ones. |
-| `src/catalog.rs` | Categories and methods, from `assets/*.json` (the original tool's definitions plus newer categories). |
+| `src/catalog.rs` | Categories and methods, from `assets/*.json` (the original tool's definitions and module lists, plus newer categories). |
 | `src/model.rs` | Parses detected products. |
+| `src/update.rs` | Downloads the SDK and Analog catalogue data; applies a waiting update at start. |
+| `src/cache.rs` | The saved list of detected applications. |
 | `src/cli.rs` | Command-line mode. |
 | `src/app.rs` | The window (egui / eframe). |
+
+## Method lists
+
+The modules on the left list every method alphabetically. At start the tool downloads the
+method list behind the SDK documentation website
+(`https://software.opswat.com/OESIS_V4/html/data/auto_methods.js`) and rebuilds the lists and
+the example payloads from it, so a method added to the documentation appears without a new
+build. The last download is kept in the cache folder (`methods.js`) and used when the website
+cannot be reached; with no download at all the built-in lists are used. The line under the
+version in the sidebar says which one is in use. New methods are placed in a module by their
+method number. Infection, Anti-screen capture and Anti-keylogger are no longer sold and are
+left off. The Documentation link beside Run request opens the page of the method in JSON-In.

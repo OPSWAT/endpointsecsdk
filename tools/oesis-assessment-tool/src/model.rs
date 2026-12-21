@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Product {
     pub signature: i64,
     pub name: String,
