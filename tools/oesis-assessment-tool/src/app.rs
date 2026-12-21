@@ -30,6 +30,28 @@ use crate::sdk::{build_request, SdkLocation};
 use crate::update::{self, Progress};
 
 const DOCS: &str = crate::docs::SITE;
+/// The online API documentation, one page per method (the one OESIS Explorer links to).
+const API_DOCS: &str = "https://software.opswat.com/OESIS_V4/api_documentation/";
+
+/// A method's page there. Page names are the method name with a dash at each lower-to-upper
+/// case change: GetUninstallHive -> get-uninstall-hive, GetOSInfo -> get-osinfo. The network
+/// scan methods have no page, so those open the front page.
+fn method_page(id: i64, name: &str) -> String {
+    if name.is_empty() || (97770..=97773).contains(&id) {
+        return API_DOCS.to_string();
+    }
+    let mut page = String::new();
+    let mut before = ' ';
+    for letter in name.chars() {
+        if letter.is_ascii_uppercase() && (before.is_ascii_lowercase() || before.is_ascii_digit()) {
+            page.push('-');
+        }
+        page.push(letter.to_ascii_lowercase());
+        before = letter;
+    }
+    format!("{API_DOCS}api/{page}")
+}
+
 const TITLE: &str = "OESIS Endpoint Assessment Tool";
 
 /// Methods shown on the Device page (only those the catalogue knows are requested).
@@ -774,7 +796,10 @@ impl App {
                         let current = if self.category_filter == 0 { "All products".to_string() } else { self.catalog.category_name(self.category_filter) };
                         egui::ComboBox::from_id_salt("category").selected_text(RichText::new(current).size(14.5)).width(230.0).height(420.0).show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.category_filter, 0, "All products");
-                            for category in self.catalog.categories.iter().filter(|c| c.id != 0) {
+                            // Alphabetical, like the methods on the left.
+                            let mut categories: Vec<_> = self.catalog.categories.iter().filter(|c| c.id != 0).collect();
+                            categories.sort_by_key(|c| c.friendly_name.to_lowercase());
+                            for category in categories {
                                 let count = self.products.iter().filter(|p| p.categories.contains(&category.id)).count();
                                 if count > 0 {
                                     ui.selectable_value(&mut self.category_filter, category.id, format!("{} ({count})", category.friendly_name));
@@ -838,8 +863,8 @@ impl App {
                                 .and_then(|r| r.get("input")?.get("method")?.as_i64())
                                 .and_then(|id| self.catalog.method(id));
                             let link = match method {
-                                Some(m) if !m.friendly_name.is_empty() => format!("{DOCS}c_method.html#{}", m.friendly_name),
-                                _ => format!("{DOCS}c_method.html"),
+                                Some(m) => method_page(m.id, &m.friendly_name),
+                                None => API_DOCS.to_string(),
                             };
                             ui.add_space(6.0);
                             ui.hyperlink_to(bold("Documentation", 14.0).color(BLUE), link).on_hover_text("Open this method in the SDK documentation");
