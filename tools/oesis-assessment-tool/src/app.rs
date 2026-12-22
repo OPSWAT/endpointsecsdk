@@ -569,12 +569,12 @@ impl App {
             self.status = "Request logging is off".into();
             return;
         }
-        let folder = crate::cache::directory().join("logs");
+        let folder = log_folder();
         let path = folder.join(format!("requests-{}.log", chrono::Local::now().format("%Y%m%d-%H%M%S")));
         let started = format!("OESIS Endpoint Assessment Tool request log, started {}\n\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
         match std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(&path, started)) {
             Ok(()) => {
-                self.status = format!("Logging requests to {}", path.display());
+                self.status = "Request logging is on".into();
                 self.capture = Some(path);
             }
             Err(error) => self.status = format!("Cannot write a log in {}: {error}", folder.display()),
@@ -791,13 +791,23 @@ impl App {
                     }
                     if self.sdk_debug() {
                         ui.separator();
-                        ui.label(RichText::new("SDK debug logging on").color(AMBER).size(12.5)).on_hover_text("v4DebugInfo_*.log files are being written in the SDK folder");
+                        let link = ui
+                            .link(RichText::new("SDK debug logging on").color(AMBER).size(12.5))
+                            .on_hover_text("v4DebugInfo_*.log files are being written in the SDK folder. Click to open it.");
+                        if let (true, Some(folder)) = (link.clicked(), self.sdk_dir()) {
+                            open_path(&folder);
+                        }
                     }
                     // Shown for as long as requests are being written to a file.
                     if let Some(path) = &self.capture {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            ui.label(RichText::new(format!("Logging to {name}")).color(SLATE).size(12.5)).on_hover_text(path.display().to_string());
+                            let link = ui
+                                .link(RichText::new(format!("Logging to {name}")).color(BLUE).size(12.5))
+                                .on_hover_text(format!("{}\nClick to open the log folder.", path.display()));
+                            if link.clicked() {
+                                open_path(&log_folder());
+                            }
                             dot(ui, RED);
                         });
                     }
@@ -836,17 +846,18 @@ impl App {
                                     open_path(&path);
                                     ui.close_menu();
                                 }
-                                if ui.button("Open the log folder").clicked() {
-                                    if let Some(folder) = path.parent() {
-                                        open_path(folder);
-                                    }
-                                    ui.close_menu();
-                                }
                                 if ui.button("Copy the log file path").clicked() {
                                     ui.ctx().copy_text(path.display().to_string());
                                     self.status = "Log file path copied to the clipboard".into();
                                     ui.close_menu();
                                 }
+                            }
+                            // Always there, so earlier logs can be reached with logging off.
+                            if ui.button("Open the log folder").on_hover_text(log_folder().display().to_string()).clicked() {
+                                let folder = log_folder();
+                                let _ = std::fs::create_dir_all(&folder);
+                                open_path(&folder);
+                                ui.close_menu();
                             }
                             let mut debugging = self.sdk_debug();
                             let switch = ui
@@ -882,6 +893,12 @@ impl App {
                             ui.add_enabled(false, secondary("Updating…"));
                         } else if ui.add(secondary("⬇  Update SDK")).on_hover_text("Download the latest SDK and Analog catalogue data").clicked() {
                             self.start_update();
+                        }
+                        ui.add_space(6.0);
+                        if ui.add(secondary("Logs")).on_hover_text(format!("Open the log folder\n{}", log_folder().display())).clicked() {
+                            let folder = log_folder();
+                            let _ = std::fs::create_dir_all(&folder);
+                            open_path(&folder);
                         }
                     });
                 });
@@ -1741,6 +1758,11 @@ fn copy_button(ui: &mut egui::Ui, id: &str, label: &str, outlined: bool) -> bool
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
     }
     clicked
+}
+
+/// Where the request logs are written.
+fn log_folder() -> std::path::PathBuf {
+    crate::cache::directory().join("logs")
 }
 
 /// Opens a file or folder with the operating system's own viewer.
