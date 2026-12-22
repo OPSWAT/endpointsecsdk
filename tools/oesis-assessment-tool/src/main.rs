@@ -14,8 +14,24 @@ mod model;
 mod sdk;
 mod update;
 
+/// Skips the administrator requirement. Some SDK methods then fail with an access error.
+const NO_ELEVATE: &str = "--no-elevate";
+
+/// Set when the tool runs without administrator rights because the requirement was skipped.
+pub static LIMITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The tool needs administrator rights unless told otherwise (for testing without them).
+    let bypass = args.iter().any(|a| a == NO_ELEVATE) || std::env::var_os("OESIS_NO_ELEVATE").is_some_and(|v| v == "1");
+    args.retain(|a| a != NO_ELEVATE);
+    if !elevated() {
+        if bypass {
+            LIMITED.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            request_elevation(&args);
+        }
+    }
     let startup = match args.first().map(String::as_str) {
         None => app::Startup::default(),
         Some("gui") => {
@@ -53,3 +69,109 @@ fn attach_console() {
 
 #[cfg(not(windows))]
 fn attach_console() {}
+
+/// Whether this process has administrator rights.
+#[cfg(windows)]
+fn elevated() -> bool {
+    use std::ffi::c_void;
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(token: *mut c_void, class: u32, info: *mut c_void, length: u32, needed: *mut u32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_ELEVATION: u32 = 20;
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let (mut is_elevated, mut needed) = (0u32, 0u32);
+        let read = GetTokenInformation(token, TOKEN_ELEVATION, (&mut is_elevated as *mut u32).cast(), 4, &mut needed);
+        CloseHandle(token);
+        read != 0 && is_elevated != 0
+    }
+}
+
+#[cfg(unix)]
+fn elevated() -> bool {
+    extern "C" {
+        fn geteuid() -> u32;
+    }
+    unsafe { geteuid() == 0 }
+}
+
+/// Starts the tool again with administrator rights (Windows shows its elevation prompt) and
+/// ends this copy. If the prompt is declined, says why the tool did not start.
+#[cfg(windows)]
+fn request_elevation(args: &[String]) -> ! {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(window: *mut c_void, verb: *const u16, file: *const u16, parameters: *const u16, folder: *const u16, show: i32) -> isize;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(window: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    let wide = |text: &std::ffi::OsStr| -> Vec<u16> { text.encode_wide().chain(Some(0)).collect() };
+    // Quoted the way Windows programs split their command line.
+    let quoted: Vec<String> = args
+        .iter()
+        .map(|arg| {
+            let mut out = String::from("\"");
+            let mut slashes = 0;
+            for letter in arg.chars() {
+                match letter {
+                    '\\' => slashes += 1,
+                    '"' => {
+                        out.push_str(&"\\".repeat(slashes * 2 + 1));
+                        slashes = 0;
+                        out.push('"');
+                        continue;
+                    }
+                    _ => {
+                        out.push_str(&"\\".repeat(slashes));
+                        slashes = 0;
+                    }
+                }
+                if letter != '\\' {
+                    out.push(letter);
+                }
+            }
+            out.push_str(&"\\".repeat(slashes * 2));
+            out.push('"');
+            out
+        })
+        .collect();
+    let program = std::env::current_exe().unwrap_or_default();
+    let started = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            wide("runas".as_ref()).as_ptr(),
+            wide(program.as_os_str()).as_ptr(),
+            wide(quoted.join(" ").as_ref()).as_ptr(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if started > 32 {
+        std::process::exit(0);
+    }
+    const MB_ICONWARNING: u32 = 0x30;
+    let text = "This tool needs administrator rights, and they were not given.\n\nStart it again and approve the Windows prompt.";
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text.as_ref()).as_ptr(), wide("OESIS Endpoint Assessment Tool".as_ref()).as_ptr(), MB_ICONWARNING) };
+    std::process::exit(1);
+}
+
+#[cfg(unix)]
+fn request_elevation(_args: &[String]) -> ! {
+    eprintln!("This tool needs administrator rights. Start it with sudo.");
+    std::process::exit(1);
+}

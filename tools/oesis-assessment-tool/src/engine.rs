@@ -16,6 +16,8 @@ pub enum Tag {
     Device(i64),
     License,
     Developer,
+    /// A data file loaded because the next call needs it.
+    Database,
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +100,10 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
             }
             Request::Invoke { tag, label, json, .. } => match &sdk {
                 Some(sdk) => {
+                    // Vulnerability and patch methods need their data file loaded first.
+                    for (label, call) in sdk.prepare(&json) {
+                        let _ = outbox.send(Event::Call(Record { tag: Tag::Database, label, call, memory: memory_now() }));
+                    }
                     let call = sdk.invoke(&json);
                     Event::Call(Record { tag, label, call, memory: memory_now() })
                 }

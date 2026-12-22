@@ -7,6 +7,7 @@
 //!
 //! Everything else is a JSON request passed to wa_api_invoke.
 
+use std::cell::Cell;
 use std::ffi::c_int;
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
@@ -188,7 +189,22 @@ pub struct Sdk {
     free: FreeCall,
     teardown: TeardownCall,
     pub location: SdkLocation,
+    /// Whether the vulnerability database (v2mod.dat) has been loaded into this SDK session.
+    vulnerabilities_loaded: Cell<bool>,
+    /// Whether a patch database (patch.dat) has been loaded into this SDK session.
+    patches_loaded: Cell<bool>,
 }
+
+/// ConsumeOfflineVmodDatabase and LoadPatchDatabase: they load a data file into the SDK.
+const LOAD_VULNERABILITIES: i64 = 50520;
+const LOAD_PATCHES: i64 = 50302;
+
+/// Methods that answer from the vulnerability database. GetProductPatchLevel (50500) is one
+/// of them: with only patch.dat loaded it returns -1019, "VMod source is not initialized".
+const NEEDS_VULNERABILITIES: &[i64] = &[50500, 50501, 50502, 50503, 50505];
+
+/// Methods that answer from the patch database.
+const NEEDS_PATCHES: &[i64] = &[50300, 50301, 50500];
 
 impl Sdk {
     /// Loads libwaapi and hands it the licence. The returned Call has the secrets removed.
@@ -240,11 +256,72 @@ impl Sdk {
         if !call.ok() {
             return Err(format!("wa_api_setup failed with code {}.\n{}", call.code, call.response));
         }
-        Ok((Self { _library: ManuallyDrop::new(library), invoke, free, teardown, location }, call))
+        Ok((
+            Self {
+                _library: ManuallyDrop::new(library),
+                invoke,
+                free,
+                teardown,
+                location,
+                vulnerabilities_loaded: Cell::new(false),
+                patches_loaded: Cell::new(false),
+            },
+            call,
+        ))
     }
 
     pub fn invoke(&self, request: &str) -> Call {
-        raw_call(self.invoke, self.free, request)
+        let call = raw_call(self.invoke, self.free, request);
+        // A database the caller loaded themselves is kept: it is not loaded over later.
+        if call.ok() {
+            match method_of(request) {
+                Some(LOAD_VULNERABILITIES) => self.vulnerabilities_loaded.set(true),
+                Some(LOAD_PATCHES) => self.patches_loaded.set(true),
+                _ => {}
+            }
+        }
+        call
+    }
+
+    /// Loads the data file the request's method answers from, the first time one is needed:
+    /// v2mod.dat for vulnerabilities (method 50520), patch.dat with its checksum file for
+    /// patch levels and installers (method 50302). Without them those methods have nothing to
+    /// answer from. Returns each load that was made, so the caller can show it.
+    pub fn prepare(&self, request: &str) -> Vec<(String, Call)> {
+        let Some(method) = method_of(request) else { return Vec::new() };
+        let file = |name: &str| self.location.sdk_dir.join(name);
+        let mut loads = Vec::new();
+
+        if NEEDS_VULNERABILITIES.contains(&method) && !self.vulnerabilities_loaded.get() {
+            let database = file("v2mod.dat");
+            if database.is_file() {
+                let call = self.invoke_method(LOAD_VULNERABILITIES, None, &json!({ "dat_input_source_file": database.to_string_lossy() }));
+                loads.push(("ConsumeOfflineVmodDatabase (50520), v2mod.dat".to_string(), call));
+            }
+        }
+        if NEEDS_PATCHES.contains(&method) && !self.patches_loaded.get() {
+            // The patch data file is specific to the operating system.
+            let (patches, checksums) = if cfg!(windows) {
+                ("patch.dat", "ap_checksum.dat")
+            } else if cfg!(target_os = "macos") {
+                ("patch_mac.dat", "ap_checksum_mac.dat")
+            } else {
+                ("patch_linux.dat", "ap_checksum.dat")
+            };
+            let database = file(patches);
+            if database.is_file() {
+                let call = self.invoke_method(
+                    LOAD_PATCHES,
+                    None,
+                    &json!({
+                        "dat_input_source_file": database.to_string_lossy(),
+                        "dat_input_checksum_file": file(checksums).to_string_lossy(),
+                    }),
+                );
+                loads.push((format!("LoadPatchDatabase (50302), {patches}"), call));
+            }
+        }
+        loads
     }
 
     /// Invokes `{"input": {"method": id, "signature": sig, ...params}}`.
@@ -325,4 +402,9 @@ unsafe fn from_wide(pointer: *const WChar) -> String {
     {
         units.iter().map(|&u| char::from_u32(u).unwrap_or('\u{fffd}')).collect()
     }
+}
+
+/// The method number of a request.
+fn method_of(request: &str) -> Option<i64> {
+    serde_json::from_str::<Value>(request).ok()?.get("input")?.get("method")?.as_i64()
 }

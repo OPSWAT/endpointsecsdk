@@ -52,6 +52,10 @@ fn method_page(id: i64, name: &str) -> String {
     format!("{API_DOCS}api/{page}")
 }
 
+/// The file whose presence beside the SDK library switches its debug logging on.
+const SDK_DEBUG_FILE: &str = "v4Debug.dat";
+const SDK_DEBUG_TEXT: &str = "This file enables the debug mode on OESIS Framework V4.\r\nWritten by the OESIS Endpoint Assessment Tool. Delete it, or switch SDK debug logging off in the tool, to stop the logging.\r\n";
+
 const TITLE: &str = "OESIS Endpoint Assessment Tool";
 
 /// Methods shown on the Device page (only those the catalogue knows are requested).
@@ -64,6 +68,10 @@ pub struct Startup {
     pub signature: Option<i64>,
     /// A method (name or number) to run from the home screen once detection finishes.
     pub run: Option<String>,
+    /// Start with request logging on.
+    pub log: bool,
+    /// Switch the SDK's own debug logging on or off once the SDK has started.
+    pub sdk_debug: Option<bool>,
 }
 
 pub fn run(startup: Startup) -> Result<(), String> {
@@ -77,11 +85,13 @@ pub fn run(startup: Startup) -> Result<(), String> {
     };
     let select = startup.signature;
     let run_method = startup.run;
+    let capture = startup.log;
+    let sdk_debug = startup.sdk_debug;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1240.0, 780.0]).with_min_inner_size([820.0, 520.0]),
         ..Default::default()
     };
-    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, select, run_method.clone()))))).map_err(|e| e.to_string())
+    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, select, run_method.clone(), capture, sdk_debug))))).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -158,10 +168,14 @@ struct App {
     license: Option<Record>,
     log: Vec<Record>,
     log_selected: Option<usize>,
+    /// The file requests and their results are written to while logging is on.
+    capture: Option<std::path::PathBuf>,
+    /// A change to the SDK's debug logging asked for at start, made once the SDK is up.
+    sdk_debug_wanted: Option<bool>,
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, view: View, select: Option<i64>, run_on_scan: Option<String>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, view: View, select: Option<i64>, run_on_scan: Option<String>, capture: bool, sdk_debug: Option<bool>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         install_fonts(&cc.egui_ctx);
         install_style(&cc.egui_ctx);
@@ -231,7 +245,12 @@ impl App {
             license: None,
             log: Vec::new(),
             log_selected: None,
+            capture: None,
+            sdk_debug_wanted: sdk_debug,
         };
+        if capture {
+            app.set_capture(true);
+        }
         // With saved applications there is a product to build the first request for.
         if app.selected.is_some() {
             if let Some(first) = app.catalog.modules.first().and_then(|m| m.methods.iter().find(|e| e.id == 1).or(m.methods.first())).cloned() {
@@ -379,6 +398,13 @@ impl App {
             match event {
                 Event::Setup(Ok(location)) => {
                     self.setup = Setup::Ready(location);
+                    if let Some(wanted) = self.sdk_debug_wanted.take() {
+                        if wanted != self.sdk_debug() {
+                            // Restarts the SDK; the scan follows when it is up again.
+                            self.set_sdk_debug(wanted);
+                            continue;
+                        }
+                    }
                     self.scan();
                     self.invoke(Tag::License, 2, None, &Value::Null, true);
                 }
@@ -389,7 +415,7 @@ impl App {
     }
 
     fn handle_record(&mut self, record: Record) {
-        if record.tag != Tag::Setup {
+        if !matches!(record.tag, Tag::Setup | Tag::Database) {
             self.pending = self.pending.saturating_sub(1);
         }
         match &record.tag {
@@ -485,6 +511,11 @@ impl App {
                 self.device.insert(*method, record.clone());
             }
             Tag::License => self.license = Some(record.clone()),
+            Tag::Database => {
+                if !record.call.ok() {
+                    self.print(&format!("{} failed with code {}\n", record.label, record.call.code));
+                }
+            }
             Tag::Developer => {
                 self.response_text = record.call.pretty_response();
                 self.running = false;
@@ -497,7 +528,82 @@ impl App {
                 self.developer.last = Some(record.clone());
             }
         }
+        self.write_capture(&record);
         self.log.push(record);
+    }
+
+    /// The folder the SDK library is in, where its debug switch and debug logs live.
+    fn sdk_dir(&self) -> Option<std::path::PathBuf> {
+        match &self.setup {
+            Setup::Ready(location) => Some(location.sdk_dir.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether the SDK's own debug logging is on: it is when a file named v4Debug.dat sits
+    /// beside the SDK library.
+    fn sdk_debug(&self) -> bool {
+        self.sdk_dir().is_some_and(|folder| folder.join(SDK_DEBUG_FILE).is_file())
+    }
+
+    /// Switches the SDK's debug logging by adding or removing v4Debug.dat, then starts the SDK
+    /// again, because it only looks for the file when it starts. The SDK writes its trace to
+    /// v4DebugInfo_*.log files in the same folder.
+    fn set_sdk_debug(&mut self, on: bool) {
+        let Some(folder) = self.sdk_dir() else { return };
+        let file = folder.join(SDK_DEBUG_FILE);
+        let changed = if on { std::fs::write(&file, SDK_DEBUG_TEXT) } else { std::fs::remove_file(&file) };
+        if let Err(error) = changed {
+            self.status = format!("Cannot switch SDK debug logging in {}: {error}", folder.display());
+            return;
+        }
+        self.print(if on { "SDK debug logging on. Starting the SDK again.\n" } else { "SDK debug logging off. Starting the SDK again.\n" });
+        self.setup = Setup::Starting;
+        self.engine.send(Request::Setup);
+    }
+
+    /// Turns request logging on (a new file per time it is switched on) or off.
+    fn set_capture(&mut self, on: bool) {
+        if !on {
+            self.capture = None;
+            self.status = "Request logging is off".into();
+            return;
+        }
+        let folder = crate::cache::directory().join("logs");
+        let path = folder.join(format!("requests-{}.log", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let started = format!("OESIS Endpoint Assessment Tool request log, started {}\n\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+        match std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(&path, started)) {
+            Ok(()) => {
+                self.status = format!("Logging requests to {}", path.display());
+                self.capture = Some(path);
+            }
+            Err(error) => self.status = format!("Cannot write a log in {}: {error}", folder.display()),
+        }
+    }
+
+    /// Appends a call and its result to the log file. The background version lookups after
+    /// a scan are left out; they would bury the requests being captured.
+    fn write_capture(&mut self, record: &Record) {
+        use std::io::Write;
+        let Some(path) = &self.capture else { return };
+        if matches!(record.tag, Tag::Version(_)) {
+            return;
+        }
+        let memory = record.memory.map_or(String::new(), |m| format!("  memory {:.1} MB", m as f64 / 1_048_576.0));
+        let entry = format!(
+            "=== {}  {}  code {}  {} ms{memory}\n--- request\n{}\n--- response\n{}\n\n",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+            record.label,
+            record.call.code,
+            record.call.elapsed.as_millis(),
+            record.call.request.trim(),
+            record.call.pretty_response().trim(),
+        );
+        let written = std::fs::OpenOptions::new().append(true).open(path).and_then(|mut file| file.write_all(entry.as_bytes()));
+        if let Err(error) = written {
+            self.status = format!("Request logging stopped: {error}");
+            self.capture = None;
+        }
     }
 
     // ---------------------------------------------------------------- home: the API console
@@ -678,6 +784,23 @@ impl App {
                     if self.update.is_some() || self.running {
                         ui.spinner();
                     }
+                    if crate::LIMITED.load(std::sync::atomic::Ordering::Relaxed) {
+                        ui.separator();
+                        ui.label(RichText::new("Running without administrator rights").color(AMBER).size(12.5))
+                            .on_hover_text("Started with --no-elevate. Methods that need administrator rights will fail.");
+                    }
+                    if self.sdk_debug() {
+                        ui.separator();
+                        ui.label(RichText::new("SDK debug logging on").color(AMBER).size(12.5)).on_hover_text("v4DebugInfo_*.log files are being written in the SDK folder");
+                    }
+                    // Shown for as long as requests are being written to a file.
+                    if let Some(path) = &self.capture {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            ui.label(RichText::new(format!("Logging to {name}")).color(SLATE).size(12.5)).on_hover_text(path.display().to_string());
+                            dot(ui, RED);
+                        });
+                    }
                 });
             });
 
@@ -702,6 +825,43 @@ impl App {
                             go(ui, "License", View::License);
                             go(ui, "Call log", View::Log);
                             go(ui, "Method reference", View::Developer);
+                            ui.separator();
+                            let mut logging = self.capture.is_some();
+                            if ui.checkbox(&mut logging, "Log requests to a file").on_hover_text("Write every request and its result to a log file").changed() {
+                                self.set_capture(logging);
+                                ui.close_menu();
+                            }
+                            if let Some(path) = self.capture.clone() {
+                                if ui.button("Open the log file").clicked() {
+                                    open_path(&path);
+                                    ui.close_menu();
+                                }
+                                if ui.button("Open the log folder").clicked() {
+                                    if let Some(folder) = path.parent() {
+                                        open_path(folder);
+                                    }
+                                    ui.close_menu();
+                                }
+                                if ui.button("Copy the log file path").clicked() {
+                                    ui.ctx().copy_text(path.display().to_string());
+                                    self.status = "Log file path copied to the clipboard".into();
+                                    ui.close_menu();
+                                }
+                            }
+                            let mut debugging = self.sdk_debug();
+                            let switch = ui
+                                .add_enabled(self.ready() && !self.running && !self.scanning, egui::Checkbox::new(&mut debugging, "SDK debug logging (v4Debug)"))
+                                .on_hover_text("The SDK's own detailed trace, for OPSWAT support. Restarts the SDK. Stays on until switched off.");
+                            if switch.changed() {
+                                self.set_sdk_debug(debugging);
+                                ui.close_menu();
+                            }
+                            if self.sdk_debug() && ui.button("Open the SDK debug log folder").on_hover_text("The v4DebugInfo_*.log files").clicked() {
+                                if let Some(folder) = self.sdk_dir() {
+                                    open_path(&folder);
+                                }
+                                ui.close_menu();
+                            }
                             ui.separator();
                             if ui.add_enabled(self.selected.is_some(), egui::Button::new("Product details")).clicked() {
                                 self.show_details = true;
@@ -1581,6 +1741,18 @@ fn copy_button(ui: &mut egui::Ui, id: &str, label: &str, outlined: bool) -> bool
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
     }
     clicked
+}
+
+/// Opens a file or folder with the operating system's own viewer.
+fn open_path(path: &std::path::Path) {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(path).spawn();
 }
 
 /// A white, outlined button.

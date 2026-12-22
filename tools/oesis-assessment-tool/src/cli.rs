@@ -42,7 +42,9 @@ pub fn gui_options(args: &[String]) -> Result<crate::app::Startup, String> {
                 startup.signature = Some(value.parse().map_err(|_| "--signature must be a number".to_string())?)
             }
             ("--run", Some(value)) => startup.run = Some(value.clone()),
-            (other, _) => return Err(format!("gui: unexpected \"{other}\". Use --view V, --signature N and --run METHOD.")),
+            ("--sdk-debug", Some(value)) => startup.sdk_debug = Some(matches!(value.as_str(), "on" | "yes" | "true" | "1")),
+            ("--log", Some(value)) => startup.log = matches!(value.as_str(), "on" | "yes" | "true" | "1"),
+            (other, _) => return Err(format!("gui: unexpected \"{other}\". Use --view V, --signature N, --run METHOD, --log on and --sdk-debug on|off.")),
         }
     }
     Ok(startup)
@@ -168,7 +170,12 @@ fn run_inner(args: &[String]) -> Result<i32, String> {
             if !(params.is_null() || params.is_object()) {
                 return Err("--params must be a JSON object".into());
             }
-            Ok(print_call(sdk.invoke_method(id, number("signature")?, &params)))
+            let request = crate::sdk::build_request(id, number("signature")?, &params);
+            // Vulnerability and patch methods need their data file loaded first.
+            for (label, call) in sdk.prepare(&request) {
+                eprintln!("{label}: code {}", call.code);
+            }
+            Ok(print_call(sdk.invoke(&request)))
         }
         _ => {
             let category = number("category")?.unwrap_or(0);

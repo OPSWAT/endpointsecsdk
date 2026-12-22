@@ -119,3 +119,17 @@ cannot be reached; with no download at all the built-in lists are used. The line
 version in the sidebar says which one is in use. New methods are placed in a module by their
 method number. Infection, Anti-screen capture and Anti-keylogger are no longer sold and are
 left off. The Documentation link beside Run request opens the page of the method in JSON-In.
+
+## Administrator rights
+
+The tool needs administrator rights. Started without them on Windows, it starts itself again
+elevated, so Windows shows its elevation prompt; if the prompt is declined the tool says so
+and does not run. On macOS and Linux it exits with a message unless run as root (`sudo`).
+
+`--no-elevate` (or the environment variable `OESIS_NO_ELEVATE=1`) skips the requirement, for
+testing. The status line then reads "Running without administrator rights", and methods that
+need those rights fail with the SDK's access error.
+
+Use the command-line mode from a terminal that is already elevated: started from an ordinary
+terminal, the elevated copy is a separate process and its output does not come back to that
+terminal.
