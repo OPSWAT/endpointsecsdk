@@ -70,8 +70,9 @@ pub struct Startup {
     pub run: Option<String>,
     /// Start with request logging on.
     pub log: bool,
-    /// Switch the SDK's own debug logging on or off once the SDK has started.
-    pub sdk_debug: Option<bool>,
+    /// Switch the SDK's own debug logging on or off once the SDK has started; several
+    /// values are applied one after the other, each followed by an SDK restart.
+    pub sdk_debug: Vec<bool>,
 }
 
 pub fn run(startup: Startup) -> Result<(), String> {
@@ -86,12 +87,12 @@ pub fn run(startup: Startup) -> Result<(), String> {
     let select = startup.signature;
     let run_method = startup.run;
     let capture = startup.log;
-    let sdk_debug = startup.sdk_debug;
+    let sdk_debug = startup.sdk_debug.clone();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1240.0, 780.0]).with_min_inner_size([820.0, 520.0]),
         ..Default::default()
     };
-    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, select, run_method.clone(), capture, sdk_debug))))).map_err(|e| e.to_string())
+    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, select, run_method.clone(), capture, sdk_debug.clone()))))).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -171,11 +172,13 @@ struct App {
     /// The file requests and their results are written to while logging is on.
     capture: Option<std::path::PathBuf>,
     /// A change to the SDK's debug logging asked for at start, made once the SDK is up.
-    sdk_debug_wanted: Option<bool>,
+    sdk_debug_wanted: std::collections::VecDeque<bool>,
+    /// The SDK folder of the last successful start, kept while the SDK restarts.
+    sdk_folder: Option<std::path::PathBuf>,
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, view: View, select: Option<i64>, run_on_scan: Option<String>, capture: bool, sdk_debug: Option<bool>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, view: View, select: Option<i64>, run_on_scan: Option<String>, capture: bool, sdk_debug: Vec<bool>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         install_fonts(&cc.egui_ctx);
         install_style(&cc.egui_ctx);
@@ -246,7 +249,8 @@ impl App {
             log: Vec::new(),
             log_selected: None,
             capture: None,
-            sdk_debug_wanted: sdk_debug,
+            sdk_debug_wanted: sdk_debug.into(),
+            sdk_folder: None,
         };
         if capture {
             app.set_capture(true);
@@ -277,7 +281,8 @@ impl App {
         self.scanning = true;
         self.scan_started = Instant::now();
         self.scan_error = None;
-        self.invoke(Tag::Detect, 0, None, &json!({ "category": 0 }), true);
+        // WinGet-sourced products are listed with the OPSWAT-curated ones (Windows; ignored elsewhere).
+        self.invoke(Tag::Detect, 0, None, &json!({ "category": 0, "enable_winget_source": true }), true);
     }
 
     // ---------------------------------------------------------------- SDK and catalogue update
@@ -397,13 +402,19 @@ impl App {
         while let Ok(event) = self.engine.events.try_recv() {
             match event {
                 Event::Setup(Ok(location)) => {
+                    self.sdk_folder = Some(location.sdk_dir.clone());
                     self.setup = Setup::Ready(location);
-                    if let Some(wanted) = self.sdk_debug_wanted.take() {
+                    let mut restarted = false;
+                    while let Some(wanted) = self.sdk_debug_wanted.pop_front() {
                         if wanted != self.sdk_debug() {
                             // Restarts the SDK; the scan follows when it is up again.
                             self.set_sdk_debug(wanted);
-                            continue;
+                            restarted = true;
+                            break;
                         }
+                    }
+                    if restarted {
+                        continue;
                     }
                     self.scan();
                     self.invoke(Tag::License, 2, None, &Value::Null, true);
@@ -533,10 +544,11 @@ impl App {
     }
 
     /// The folder the SDK library is in, where its debug switch and debug logs live.
+    /// Known also while the SDK is starting or restarting, so the debug switch always works.
     fn sdk_dir(&self) -> Option<std::path::PathBuf> {
         match &self.setup {
             Setup::Ready(location) => Some(location.sdk_dir.clone()),
-            _ => None,
+            _ => Some(self.sdk_folder.clone().unwrap_or_else(SdkLocation::update_target)),
         }
     }
 
@@ -627,6 +639,11 @@ impl App {
             for param in method.in_params.iter().filter(|p| !p.optional && !p.desc.trim_start().to_ascii_lowercase().starts_with("(optional)")) {
                 add_param(&mut text, &param.name, &param.kind);
             }
+        }
+        // DetectProducts is shown the way the tool's own scan calls it.
+        if entry.id == 0 {
+            add_param(&mut text, "enable_winget_source", "boolean");
+            text = text.replace("\"enable_winget_source\": false", "\"enable_winget_source\": true");
         }
         let params: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         let signature = if self.catalog.takes_product(entry.id) { self.selected } else { None };
@@ -860,8 +877,10 @@ impl App {
                                 ui.close_menu();
                             }
                             let mut debugging = self.sdk_debug();
+                            // A plain on/off box, never greyed: a change made while the SDK is busy
+                            // or restarting waits its turn behind the call in progress.
                             let switch = ui
-                                .add_enabled(self.ready() && !self.running && !self.scanning, egui::Checkbox::new(&mut debugging, "SDK debug logging (v4Debug)"))
+                                .checkbox(&mut debugging, "SDK debug logging (v4Debug)")
                                 .on_hover_text("The SDK's own detailed trace, for OPSWAT support. Restarts the SDK. Stays on until switched off.");
                             if switch.changed() {
                                 self.set_sdk_debug(debugging);

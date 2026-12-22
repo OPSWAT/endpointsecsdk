@@ -42,7 +42,7 @@ pub fn gui_options(args: &[String]) -> Result<crate::app::Startup, String> {
                 startup.signature = Some(value.parse().map_err(|_| "--signature must be a number".to_string())?)
             }
             ("--run", Some(value)) => startup.run = Some(value.clone()),
-            ("--sdk-debug", Some(value)) => startup.sdk_debug = Some(matches!(value.as_str(), "on" | "yes" | "true" | "1")),
+            ("--sdk-debug", Some(value)) => startup.sdk_debug = value.split(',').map(|v| matches!(v, "on" | "yes" | "true" | "1")).collect(),
             ("--log", Some(value)) => startup.log = matches!(value.as_str(), "on" | "yes" | "true" | "1"),
             (other, _) => return Err(format!("gui: unexpected \"{other}\". Use --view V, --signature N, --run METHOD, --log on and --sdk-debug on|off.")),
         }
@@ -179,7 +179,7 @@ fn run_inner(args: &[String]) -> Result<i32, String> {
         }
         _ => {
             let category = number("category")?.unwrap_or(0);
-            let detect = sdk.invoke_method(0, None, &json!({ "category": category }));
+            let detect = sdk.invoke_method(0, None, &json!({ "category": category, "enable_winget_source": true }));
             if !detect.ok() {
                 return Ok(print_call(detect));
             }
