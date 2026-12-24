@@ -25,10 +25,17 @@ const STATUS: &str = "update_status.json";
 
 pub enum Progress {
     Step(String),
-    Bytes { file: String, done: u64, total: Option<u64> },
+    Bytes {
+        file: String,
+        done: u64,
+        total: Option<u64>,
+    },
     /// Finished. `files` is how many client files were updated; `pending` says they wait for a
     /// restart because the SDK was in use.
-    Done { files: usize, pending: bool },
+    Done {
+        files: usize,
+        pending: bool,
+    },
     Failed(String),
 }
 
@@ -81,7 +88,11 @@ fn platform() -> Platform {
     let cpu = if cfg!(target_arch = "aarch64") {
         "arm64"
     } else if cfg!(target_arch = "x86") {
-        if cfg!(windows) { "win32" } else { "x86" }
+        if cfg!(windows) {
+            "win32"
+        } else {
+            "x86"
+        }
     } else {
         "x64"
     };
@@ -160,10 +171,7 @@ struct Download {
 
 fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize, bool), String> {
     let platform = platform();
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(30))
-        .timeout_read(Duration::from_secs(120))
-        .build();
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(30)).timeout_read(Duration::from_secs(120)).build();
     let link = |file: &str| format!("{SERVER}/{file}?type=1&token={token}");
 
     report(Progress::Step("Asking the download server for the latest SDK release".into()));
@@ -175,8 +183,18 @@ fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize
         .map_err(|e| format!("Could not read the release list: {e}"))?;
 
     let mut downloads = sdk_archives(&descriptor, &platform)?;
-    downloads.push(Download { key: "compliance.zip".into(), url: link("compliance.zip"), sha256: None, kind: Kind::Compliance });
-    downloads.push(Download { key: "analog.zip".into(), url: link("analog.zip"), sha256: None, kind: Kind::Analog });
+    downloads.push(Download {
+        key: "compliance.zip".into(),
+        url: link("compliance.zip"),
+        sha256: None,
+        kind: Kind::Compliance,
+    });
+    downloads.push(Download {
+        key: "analog.zip".into(),
+        url: link("analog.zip"),
+        sha256: None,
+        kind: Kind::Analog,
+    });
 
     std::fs::create_dir_all(&plan.target).map_err(|e| format!("Cannot create {}: {e}", plan.target.display()))?;
     let pending = plan.target.join(PENDING);
@@ -185,10 +203,7 @@ fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize
     std::fs::create_dir_all(&archives).map_err(|e| format!("Cannot create {}: {e}", archives.display()))?;
 
     let status_file = plan.target.join(STATUS);
-    let mut sizes: BTreeMap<String, u64> = std::fs::read_to_string(&status_file)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+    let mut sizes: BTreeMap<String, u64> = std::fs::read_to_string(&status_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
     // A folder that lost its library is refilled whatever the record says.
     let complete = plan.target.join(crate::sdk::LIBRARY_NAME).is_file();
 
@@ -293,10 +308,18 @@ fn fetch(agent: &ureq::Agent, download: &Download, archive: &Path, expected: Opt
         done += read as u64;
         if reported.elapsed() >= Duration::from_millis(250) {
             reported = Instant::now();
-            report(Progress::Bytes { file: download.key.clone(), done, total });
+            report(Progress::Bytes {
+                file: download.key.clone(),
+                done,
+                total,
+            });
         }
     }
-    report(Progress::Bytes { file: download.key.clone(), done, total });
+    report(Progress::Bytes {
+        file: download.key.clone(),
+        done,
+        total,
+    });
     if let Some(total) = total {
         if done != total {
             return Err(format!("Downloading {} stopped early ({done} of {total} bytes).", download.key));

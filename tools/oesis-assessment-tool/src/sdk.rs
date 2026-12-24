@@ -74,45 +74,77 @@ pub struct SdkLocation {
     pub license_dir: PathBuf,
 }
 
+/// A folder the user named themselves, and how they named it (for the error message).
+type Explicit = (PathBuf, &'static str);
+
+/// The folder to use: the one the user named, which must hold `file`, or else the first of the
+/// usual places that holds it. A named folder is never replaced by another one.
+fn choose(explicit: Option<Explicit>, candidates: &[PathBuf], file: &str, what: &str, advice: &str) -> Result<PathBuf, String> {
+    if let Some((folder, source)) = explicit {
+        if !folder.is_dir() {
+            return Err(format!("The {what} folder given with {source} does not exist: {}", folder.display()));
+        }
+        if !folder.join(file).is_file() {
+            return Err(format!("The {what} folder given with {source} has no {file}: {}", folder.display()));
+        }
+        return Ok(folder);
+    }
+    candidates
+        .iter()
+        .find(|d| d.join(file).is_file())
+        .cloned()
+        .ok_or_else(|| format!("Could not find {file}. Looked in:\n{}\n{advice}", list(candidates)))
+}
+
+/// A folder named in an environment variable (an empty value counts as not set).
+fn from_environment(variable: &'static str) -> Option<Explicit> {
+    std::env::var_os(variable).filter(|v| !v.is_empty()).map(|v| (PathBuf::from(v), variable))
+}
+
 impl SdkLocation {
-    /// Looks, in order, at: the given overrides, OESIS_SDK_DIR / OESIS_LICENSE_DIR, folders
-    /// "sdk" and "license" next to the executable, the executable's own folder, and the layout
-    /// the repository's SDK downloader produces (OPSWAT-SDK/client/... and eval-license under
-    /// the folder that holds the marker file "sdkroot").
+    /// A folder given on the command line or in OESIS_SDK_DIR / OESIS_LICENSE_DIR is used as it
+    /// is, and it is an error if the SDK or the licence is not there. With neither, looks in
+    /// order at: folders "sdk" and "license" next to the executable, the executable's own
+    /// folder, and the layout the repository's SDK downloader produces (OPSWAT-SDK/client/...
+    /// and eval-license under the folder that holds the marker file "sdkroot").
     pub fn find(sdk_override: Option<PathBuf>, license_override: Option<PathBuf>) -> Result<Self, String> {
         let exe_dir = exe_dir();
         let repo = repo_root(&exe_dir).or_else(|| std::env::current_dir().ok().and_then(|d| repo_root(&d)));
 
-        let has_lib = |d: &Path| d.join(LIBRARY_NAME).is_file();
-        let has_lic = |d: &Path| d.join("license.cfg").is_file();
-
-        let sdk_candidates = sdk_candidates(sdk_override);
+        let sdk_explicit = sdk_override.map(|d| (d, "--sdk-dir")).or_else(|| from_environment("OESIS_SDK_DIR"));
+        let sdk_candidates = sdk_candidates();
         // An update downloaded while the SDK was in use is put in place before loading.
-        for candidate in &sdk_candidates {
-            let _ = crate::update::apply_pending(candidate, std::time::Duration::from_secs(15));
+        let wait = std::time::Duration::from_secs(15);
+        match &sdk_explicit {
+            Some((folder, _)) => {
+                let _ = crate::update::apply_pending(folder, wait);
+            }
+            None => {
+                for candidate in &sdk_candidates {
+                    let _ = crate::update::apply_pending(candidate, wait);
+                }
+            }
         }
-        let sdk_dir = sdk_candidates.iter().find(|d| has_lib(d)).cloned().ok_or_else(|| {
-            format!(
-                "Could not find {LIBRARY_NAME}. Looked in:\n{}\nCopy the SDK client files for this platform into a folder \"sdk\" next to this program, or set OESIS_SDK_DIR.",
-                list(&sdk_candidates)
-            )
-        })?;
+        let sdk_dir = choose(
+            sdk_explicit,
+            &sdk_candidates,
+            LIBRARY_NAME,
+            "SDK",
+            "Copy the SDK client files for this platform into a folder \"sdk\" next to this program, or set OESIS_SDK_DIR.",
+        )?;
 
-        let mut lic_candidates: Vec<PathBuf> = Vec::new();
-        lic_candidates.extend(license_override);
-        lic_candidates.extend(std::env::var_os("OESIS_LICENSE_DIR").map(PathBuf::from));
-        lic_candidates.push(exe_dir.join("license"));
-        lic_candidates.push(exe_dir.clone());
-        lic_candidates.push(sdk_dir.clone());
+        let license_explicit = license_override.map(|d| (d, "--license-dir")).or_else(|| from_environment("OESIS_LICENSE_DIR"));
+        let mut lic_candidates: Vec<PathBuf> = vec![exe_dir.join("license"), exe_dir.clone(), sdk_dir.clone()];
         if let Some(r) = &repo {
             lic_candidates.push(r.join("eval-license"));
         }
-        let license_dir = lic_candidates.iter().find(|d| has_lic(d)).cloned().ok_or_else(|| {
-            format!(
-                "Could not find license.cfg. Looked in:\n{}\nCopy license.cfg and pass_key.txt into a folder \"license\" next to this program, or set OESIS_LICENSE_DIR.",
-                list(&lic_candidates)
-            )
-        })?;
+        let license_dir = choose(
+            license_explicit,
+            &lic_candidates,
+            "license.cfg",
+            "licence",
+            "Copy license.cfg and pass_key.txt into a folder \"license\" next to this program, or set OESIS_LICENSE_DIR.",
+        )?;
 
         Ok(Self { sdk_dir, license_dir })
     }
@@ -133,8 +165,10 @@ impl SdkLocation {
 
     /// Where an SDK download goes: the SDK folder in use, or "sdk" next to the program.
     pub fn update_target() -> PathBuf {
-        sdk_candidates(None)
+        from_environment("OESIS_SDK_DIR")
+            .map(|(folder, _)| folder)
             .into_iter()
+            .chain(sdk_candidates())
             .find(|d| d.join(LIBRARY_NAME).is_file())
             .unwrap_or_else(|| exe_dir().join("sdk"))
     }
@@ -144,12 +178,11 @@ fn exe_dir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn sdk_candidates(sdk_override: Option<PathBuf>) -> Vec<PathBuf> {
+/// The usual places of the SDK, searched when no folder was named.
+fn sdk_candidates() -> Vec<PathBuf> {
     let exe_dir = exe_dir();
     let repo = repo_root(&exe_dir).or_else(|| std::env::current_dir().ok().and_then(|d| repo_root(&d)));
     let mut candidates: Vec<PathBuf> = Vec::new();
-    candidates.extend(sdk_override);
-    candidates.extend(std::env::var_os("OESIS_SDK_DIR").map(PathBuf::from));
     candidates.push(exe_dir.join("sdk"));
     candidates.push(exe_dir);
     candidates.extend(repo.map(|r| r.join("OPSWAT-SDK").join("client").join(platform_dir())));
@@ -168,7 +201,11 @@ fn platform_dir() -> PathBuf {
     let cpu = if cfg!(target_arch = "aarch64") {
         "arm64"
     } else if cfg!(target_arch = "x86") {
-        if cfg!(windows) { "win32" } else { "x86" }
+        if cfg!(windows) {
+            "win32"
+        } else {
+            "x86"
+        }
     } else {
         "x64"
     };
@@ -212,10 +249,7 @@ impl Sdk {
         let license_file = location.license_dir.join("license.cfg");
         let license: Value = std::fs::read_to_string(&license_file)
             .map_err(|e| format!("Cannot read {}: {e}", license_file.display()))
-            .and_then(|t| {
-                serde_json::from_str(t.trim_start_matches('\u{feff}'))
-                    .map_err(|_| format!("{} is not a valid OESIS licence file.", license_file.display()))
-            })?;
+            .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|_| format!("{} is not a valid OESIS licence file.", license_file.display())))?;
         let (Some(lic), Some(key)) = (license["license"].as_str(), license["license_key"].as_str()) else {
             return Err(format!("{} is not a valid OESIS licence file.", license_file.display()));
         };
@@ -336,6 +370,18 @@ impl Drop for Sdk {
     }
 }
 
+/// The fields of a request that say what is called and on which product. They are set from
+/// the method and signature given, never from the extra parameters.
+pub const RESERVED: &[&str] = &["method", "signature"];
+
+/// The first reserved field found among extra parameters, if any.
+pub fn reserved_in(params: &Value) -> Option<&'static str> {
+    let extra = params.as_object()?;
+    RESERVED.iter().copied().find(|name| extra.contains_key(*name))
+}
+
+/// Builds `{"input": {"method": id, "signature": sig, ...params}}`. A "method" or "signature"
+/// among the parameters is left out: it cannot redirect the call.
 pub fn build_request(method: i64, signature: Option<i64>, params: &Value) -> String {
     let mut input = serde_json::Map::new();
     input.insert("method".into(), json!(method));
@@ -343,7 +389,7 @@ pub fn build_request(method: i64, signature: Option<i64>, params: &Value) -> Str
         input.insert("signature".into(), json!(s));
     }
     if let Some(extra) = params.as_object() {
-        for (k, v) in extra {
+        for (k, v) in extra.iter().filter(|(k, _)| !RESERVED.contains(&k.as_str())) {
             input.insert(k.clone(), v.clone());
         }
     }
@@ -363,7 +409,12 @@ fn raw_call(function: JsonCall, free: FreeCall, request: &str) -> Call {
         unsafe { free(output) }; // the SDK allocated the reply, so the SDK frees it
         text
     };
-    Call { request: request.to_string(), response, code, elapsed }
+    Call {
+        request: request.to_string(),
+        response,
+        code,
+        elapsed,
+    }
 }
 
 #[cfg(windows)]
@@ -405,6 +456,136 @@ unsafe fn from_wide(pointer: *const WChar) -> String {
 }
 
 /// The method number of a request.
-fn method_of(request: &str) -> Option<i64> {
+pub fn method_of(request: &str) -> Option<i64> {
     serde_json::from_str::<Value>(request).ok()?.get("input")?.get("method")?.as_i64()
+}
+
+/// The product signature a request was sent for, read from the request itself.
+pub fn signature_of(request: &str) -> Option<i64> {
+    serde_json::from_str::<Value>(request).ok()?.get("input")?.get("signature")?.as_i64()
+}
+
+/// One module of the SDK as wa_api_setup reported it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModuleState {
+    pub name: String,
+    pub version: Option<String>,
+    /// 0 or above when the module loaded; the SDK's error code when it did not.
+    pub code: i64,
+}
+
+impl ModuleState {
+    pub fn loaded(&self) -> bool {
+        self.code >= 0
+    }
+}
+
+/// The modules in a setup reply: those that loaded ("configs") and those that did not ("errors").
+pub fn modules(setup_reply: &Value) -> Vec<ModuleState> {
+    let mut found = Vec::new();
+    for key in ["configs", "errors"] {
+        for entry in setup_reply.get(key).and_then(Value::as_array).into_iter().flatten() {
+            let Some(name) = entry.get("module").and_then(Value::as_str) else { continue };
+            found.push(ModuleState {
+                name: name.to_string(),
+                version: entry.get("version").and_then(Value::as_str).map(str::to_string),
+                // An entry under "errors" without a code still did not load.
+                code: entry.get("code").and_then(Value::as_i64).unwrap_or(if key == "errors" { -1 } else { 0 }),
+            });
+        }
+    }
+    found
+}
+
+/// One line that says how setup went, for example "6 modules loaded, 7 not available".
+pub fn setup_summary(modules: &[ModuleState]) -> String {
+    let loaded = modules.iter().filter(|m| m.loaded()).count();
+    match modules.len() - loaded {
+        0 => format!("{loaded} modules loaded"),
+        missing => format!("{loaded} modules loaded, {missing} not available"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A new, empty folder for one test.
+    fn folder(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("oesis-tool-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn extra_parameters_cannot_replace_method_or_signature() {
+        let request = build_request(1, Some(3624), &json!({ "method": 100, "signature": 3039, "category": 6 }));
+        assert_eq!(method_of(&request), Some(1));
+        assert_eq!(signature_of(&request), Some(3624));
+        assert!(request.contains("\"category\": 6"));
+        // Without a signature of its own, the request has none.
+        assert_eq!(signature_of(&build_request(1, None, &json!({ "signature": 3039 }))), None);
+    }
+
+    #[test]
+    fn reserved_fields_are_reported() {
+        assert_eq!(reserved_in(&json!({ "method": 100 })), Some("method"));
+        assert_eq!(reserved_in(&json!({ "category": 6, "signature": 1 })), Some("signature"));
+        assert_eq!(reserved_in(&json!({ "category": 6 })), None);
+        assert_eq!(reserved_in(&Value::Null), None);
+    }
+
+    #[test]
+    fn signature_is_read_from_the_request() {
+        assert_eq!(signature_of(r#"{"input":{"method":100,"signature":3039}}"#), Some(3039));
+        assert_eq!(signature_of(r#"{"input":{"method":1}}"#), None);
+        assert_eq!(signature_of("{ not json"), None);
+    }
+
+    #[test]
+    fn a_named_folder_without_the_file_is_an_error() {
+        let good = folder("good");
+        std::fs::write(good.join("lib.x"), b"").unwrap();
+        let empty = folder("empty");
+        let absent = empty.join("absent");
+
+        // The fallback has the file, and is still not used.
+        let fallback = [good.clone()];
+        let missing = choose(Some((absent.clone(), "--sdk-dir")), &fallback, "lib.x", "SDK", "").unwrap_err();
+        assert!(missing.contains("does not exist") && missing.contains("--sdk-dir"), "{missing}");
+        let without = choose(Some((empty.clone(), "OESIS_SDK_DIR")), &fallback, "lib.x", "SDK", "").unwrap_err();
+        assert!(without.contains("has no lib.x") && without.contains("OESIS_SDK_DIR"), "{without}");
+
+        assert_eq!(choose(Some((good.clone(), "--sdk-dir")), &[], "lib.x", "SDK", "").unwrap(), good);
+        let _ = std::fs::remove_dir_all(&good);
+        let _ = std::fs::remove_dir_all(&empty);
+    }
+
+    #[test]
+    fn with_no_named_folder_the_usual_places_are_searched() {
+        let first = folder("first");
+        let second = folder("second");
+        std::fs::write(second.join("lib.x"), b"").unwrap();
+        assert_eq!(choose(None, &[first.clone(), second.clone()], "lib.x", "SDK", "").unwrap(), second);
+        assert!(choose(None, std::slice::from_ref(&first), "lib.x", "SDK", "advice").unwrap_err().contains("Could not find lib.x"));
+        let _ = std::fs::remove_dir_all(&first);
+        let _ = std::fs::remove_dir_all(&second);
+    }
+
+    #[test]
+    fn setup_reply_lists_loaded_and_missing_modules() {
+        let reply = json!({
+            "configs": [{ "module": "libwaapi.dll", "version": "4.3.7137.0", "code": 0 }],
+            "errors": [{ "module": "libwanetscan.dll", "code": -9 }, { "module": "libwadlp.dll" }],
+        });
+        let found = modules(&reply);
+        assert_eq!(found.len(), 3);
+        assert!(found[0].loaded() && found[0].version.as_deref() == Some("4.3.7137.0"));
+        assert_eq!((found[1].name.as_str(), found[1].code, found[1].loaded()), ("libwanetscan.dll", -9, false));
+        assert!(!found[2].loaded());
+        assert_eq!(setup_summary(&found), "1 modules loaded, 2 not available");
+        assert_eq!(setup_summary(&found[..1]), "1 modules loaded");
+        assert!(modules(&json!({})).is_empty());
+    }
 }

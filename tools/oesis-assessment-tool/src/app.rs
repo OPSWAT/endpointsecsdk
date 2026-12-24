@@ -54,7 +54,8 @@ fn method_page(id: i64, name: &str) -> String {
 
 /// The file whose presence beside the SDK library switches its debug logging on.
 const SDK_DEBUG_FILE: &str = "v4Debug.dat";
-const SDK_DEBUG_TEXT: &str = "This file enables the debug mode on OESIS Framework V4.\r\nWritten by the OESIS Endpoint Assessment Tool. Delete it, or switch SDK debug logging off in the tool, to stop the logging.\r\n";
+const SDK_DEBUG_TEXT: &str =
+    "This file enables the debug mode on OESIS Framework V4.\r\nWritten by the OESIS Endpoint Assessment Tool. Delete it, or switch SDK debug logging off in the tool, to stop the logging.\r\n";
 
 const TITLE: &str = "OESIS Endpoint Assessment Tool";
 
@@ -62,7 +63,7 @@ const TITLE: &str = "OESIS Endpoint Assessment Tool";
 const DEVICE_METHODS: &[i64] = &[1, 4, 6, 30001, 30002, 30003, 30004, 30005, 30006];
 
 /// How the window starts: which page, and which product to select once detection finishes.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Startup {
     pub view: Option<String>,
     pub signature: Option<i64>,
@@ -73,6 +74,23 @@ pub struct Startup {
     /// Switch the SDK's own debug logging on or off once the SDK has started; several
     /// values are applied one after the other, each followed by an SDK restart.
     pub sdk_debug: Vec<bool>,
+    /// Select a product without opening its details.
+    pub select: Option<i64>,
+    /// Start with this text in the product search box, and this category chosen.
+    pub search: Option<String>,
+    pub category: Option<i64>,
+    /// Open this module on the left.
+    pub module: Option<String>,
+    /// Put this text in JSON-In and run it once detection finishes.
+    pub request: Option<String>,
+    /// The window's size and zoom, to check the layout at a known size and scale.
+    pub size: Option<(f32, f32)>,
+    pub zoom: Option<f32>,
+    /// Change to this category once the first console reply is shown (checks that a reply
+    /// does not outlive its request).
+    pub then_category: Option<i64>,
+    /// Scan again this many times, each when the scan before it has finished.
+    pub rescans: u32,
 }
 
 pub fn run(startup: Startup) -> Result<(), String> {
@@ -82,18 +100,30 @@ pub fn run(startup: Startup) -> Result<(), String> {
         Some("device") => View::Device,
         Some("license") => View::License,
         Some("log") => View::Log,
-        Some(other) => return Err(format!("Unknown view \"{other}\". Use home, developer, device, license or log.")),
+        // The home page with the list of SDK modules open.
+        Some("modules") => View::Home,
+        Some(other) => return Err(format!("Unknown view \"{other}\". Use home, developer, device, license, log or modules.")),
     };
-    let select = startup.signature;
-    let run_method = startup.run;
-    let capture = startup.log;
-    let sdk_debug = startup.sdk_debug.clone();
+    let size = startup.size.unwrap_or((1240.0, 780.0));
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1240.0, 780.0]).with_min_inner_size([820.0, 520.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_min_inner_size([MIN_SIZE.0, MIN_SIZE.1]),
         ..Default::default()
     };
-    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, select, run_method.clone(), capture, sdk_debug.clone()))))).map_err(|e| e.to_string())
+    let mut startup = Some(startup);
+    eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, startup.take().unwrap_or_default()))))).map_err(|e| e.to_string())
 }
+
+/// The smallest window the layout is made for.
+const MIN_SIZE: (f32, f32) = (960.0, 680.0);
+
+/// Below this width of the middle area, rows that sit side by side are stacked instead.
+const NARROW: f32 = 780.0;
+
+/// The product details sit beside the API console only in a window at least this wide;
+/// in a smaller one they take the console's place, so nothing is squeezed or covered.
+const DETAILS_BESIDE: f32 = 1500.0;
+
+const SIDEBAR_WIDTH: f32 = 264.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -119,6 +149,10 @@ struct Developer {
     running: bool,
     error: Option<String>,
     last: Option<Record>,
+    /// The number of the request whose reply is awaited.
+    ticket: Option<u64>,
+    /// The method, product and parameters `last` (or the awaited reply) answers.
+    answered: Option<(i64, Option<i64>, String)>,
 }
 
 struct App {
@@ -159,8 +193,32 @@ struct App {
     category_filter: i64,
     search: String,
     selected: Option<i64>,
+    /// The product last selected, put back when a search that hid everything is cleared.
+    preferred: Option<i64>,
     select_on_scan: Option<i64>,
+    open_details_on_scan: bool,
     run_on_scan: Option<String>,
+    request_on_scan: Option<String>,
+    /// Counts the requests run from the console and the Method reference.
+    tickets: u64,
+    /// The console request whose reply is awaited.
+    awaiting: Option<u64>,
+    /// The request JSON-Out answers, or will answer when the awaited reply arrives.
+    sent: Option<String>,
+    /// The JSON-In text the error shown was found in.
+    error_for: String,
+    /// Counts scans, so replies to an earlier scan are not counted in the current one.
+    scan_id: u32,
+    scanned: bool,
+    versions_total: usize,
+    version_errors: usize,
+    /// The modules the SDK reported at setup, loaded or not.
+    modules: Vec<crate::sdk::ModuleState>,
+    show_modules: bool,
+    /// Bring the selected method into view on the left.
+    scroll_to_method: bool,
+    then_category: Option<i64>,
+    rescans: u32,
     details: HashMap<i64, BTreeMap<i64, Record>>,
 
     developer: Developer,
@@ -178,10 +236,14 @@ struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, view: View, select: Option<i64>, run_on_scan: Option<String>, capture: bool, sdk_debug: Vec<bool>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, view: View, startup: Startup) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         install_fonts(&cc.egui_ctx);
         install_style(&cc.egui_ctx);
+        if let Some(zoom) = startup.zoom {
+            cc.egui_ctx.set_zoom_factor(zoom.clamp(0.5, 3.0));
+        }
+        let capture = startup.log;
         let ctx = cc.egui_ctx.clone();
         let saved = cache::load();
         let from_cache = !saved.products.is_empty();
@@ -204,8 +266,24 @@ impl App {
             engine,
             setup: Setup::Starting,
             view,
-            select_on_scan: select,
-            run_on_scan,
+            select_on_scan: startup.signature.or(startup.select),
+            open_details_on_scan: startup.signature.is_some(),
+            run_on_scan: startup.run,
+            request_on_scan: startup.request,
+            preferred: first,
+            tickets: 0,
+            awaiting: None,
+            sent: None,
+            error_for: String::new(),
+            scan_id: 0,
+            scanned: !saved.scanned.is_empty(),
+            versions_total: 0,
+            version_errors: 0,
+            modules: Vec::new(),
+            show_modules: startup.view.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("modules")),
+            scroll_to_method: true,
+            then_category: startup.then_category,
+            rescans: startup.rescans,
             pending: 0,
             products: saved.products,
             ctx: egui_ctx,
@@ -229,8 +307,8 @@ impl App {
             show_details: false,
             sdk_version: None,
             scan_error: None,
-            category_filter: 0,
-            search: String::new(),
+            category_filter: startup.category.unwrap_or(0),
+            search: startup.search.unwrap_or_default(),
             selected: first,
             details: HashMap::new(),
             developer: Developer {
@@ -242,6 +320,8 @@ impl App {
                 running: false,
                 error: None,
                 last: None,
+                ticket: None,
+                answered: None,
             },
             device: BTreeMap::new(),
             device_requested: false,
@@ -249,11 +329,19 @@ impl App {
             log: Vec::new(),
             log_selected: None,
             capture: None,
-            sdk_debug_wanted: sdk_debug.into(),
+            sdk_debug_wanted: startup.sdk_debug.into(),
             sdk_folder: None,
         };
         if capture {
             app.set_capture(true);
+        }
+        if let Some(wanted) = startup.module {
+            let found = app
+                .catalog
+                .modules
+                .iter()
+                .position(|m| m.name.eq_ignore_ascii_case(&wanted) || module_title(&m.name).eq_ignore_ascii_case(&wanted));
+            app.module = found.unwrap_or(0);
         }
         // With saved applications there is a product to build the first request for.
         if app.selected.is_some() {
@@ -271,18 +359,61 @@ impl App {
     fn invoke(&mut self, tag: Tag, method: i64, signature: Option<i64>, params: &Value, urgent: bool) {
         let label = self.catalog.method_label(method);
         self.pending += 1;
-        self.engine.send(Request::Invoke { tag, label, json: build_request(method, signature, params), urgent });
+        self.engine.send(Request::Invoke {
+            tag,
+            label,
+            json: build_request(method, signature, params),
+            urgent,
+        });
     }
 
+    /// A scan is under way until detection and every version lookup have come back.
+    fn scan_busy(&self) -> bool {
+        self.scanning || self.versions_pending > 0
+    }
+
+    fn scan_state(&self) -> ScanState {
+        scan_state(&ScanFacts {
+            starting: matches!(self.setup, Setup::Starting),
+            detecting: self.scanning,
+            versions_left: self.versions_pending,
+            versions_total: self.versions_total,
+            version_errors: self.version_errors,
+            error: self.scan_error.clone(),
+            scanned: self.scanned,
+        })
+    }
+
+    /// Starts a scan. One scan runs at a time: a second is not started over the first.
     fn scan(&mut self) {
-        if !self.ready() || self.scanning {
+        if !self.ready() || self.scan_busy() {
             return;
         }
+        self.scan_id += 1;
         self.scanning = true;
         self.scan_started = Instant::now();
         self.scan_error = None;
+        self.version_errors = 0;
         // WinGet-sourced products are listed with the OPSWAT-curated ones (Windows; ignored elsewhere).
-        self.invoke(Tag::Detect, 0, None, &json!({ "category": 0, "enable_winget_source": true }), true);
+        self.invoke(Tag::Detect(self.scan_id), 0, None, &json!({ "category": 0, "enable_winget_source": true }), true);
+    }
+
+    /// The scan is over: detection and every version lookup have come back.
+    fn finish_scan(&mut self) {
+        self.scan_time = chrono::Local::now().format("%b %-d %Y | %-I:%M:%S %p").to_string();
+        cache::save(&cache::Cached {
+            scanned: self.scan_time.clone(),
+            products: self.products.clone(),
+        });
+        if self.rescans > 0 {
+            self.rescans -= 1;
+            self.scan();
+        }
+    }
+
+    fn ticket(&mut self) -> u64 {
+        self.tickets += 1;
+        self.tickets
     }
 
     // ---------------------------------------------------------------- SDK and catalogue update
@@ -299,7 +430,11 @@ impl App {
             self.print("Update: no licence folder with download_token.txt was found.\n");
             return;
         };
-        let plan = update::Plan { target, license_dir, in_use: self.ready() };
+        let plan = update::Plan {
+            target,
+            license_dir,
+            in_use: self.ready(),
+        };
         let (sender, receiver) = std::sync::mpsc::channel();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
@@ -359,14 +494,18 @@ impl App {
         }
         let mut restart = false;
         let mut later = false;
-        egui::Window::new("Update downloaded").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label("The new SDK and catalogue files are downloaded.\nThey replace the ones in use when the tool restarts.");
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                restart = ui.button("Restart now").clicked();
-                later = ui.button("Later").clicked();
+        egui::Window::new("Update downloaded")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("The new SDK and catalogue files are downloaded.\nThey replace the ones in use when the tool restarts.");
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    restart = ui.button("Restart now").clicked();
+                    later = ui.button("Later").clicked();
+                });
             });
-        });
         if later {
             self.restart_prompt = false;
         }
@@ -416,6 +555,14 @@ impl App {
                     if restarted {
                         continue;
                     }
+                    // The SDK started afresh: what an earlier scan still had queued is dropped
+                    // by its scan number, and requests sent to the old SDK get no reply.
+                    self.scanning = false;
+                    self.versions_pending = 0;
+                    self.running = false;
+                    self.awaiting = None;
+                    self.developer.running = false;
+                    self.developer.ticket = None;
                     self.scan();
                     self.invoke(Tag::License, 2, None, &Value::Null, true);
                 }
@@ -432,12 +579,14 @@ impl App {
         match &record.tag {
             Tag::Setup => {
                 // Each module reports its version; they are released together.
-                self.sdk_version = record.call.json().and_then(|reply| {
-                    reply.get("configs")?.as_array()?.iter().find_map(|c| c.get("version")?.as_str().map(str::to_string))
-                });
+                let reply = record.call.json().unwrap_or(Value::Null);
+                self.modules = crate::sdk::modules(&reply);
+                self.sdk_version = self.modules.iter().find_map(|m| m.version.clone());
             }
-            Tag::Detect => {
+            Tag::Detect(scan) if *scan != self.scan_id => {} // an earlier scan's reply
+            Tag::Detect(_) => {
                 self.scanning = false;
+                self.scanned = true;
                 if record.call.ok() {
                     // Keep the versions already known until the fresh ones arrive.
                     let known: HashMap<i64, Option<String>> = self.products.iter().map(|p| (p.signature, p.version.clone())).collect();
@@ -447,14 +596,14 @@ impl App {
                     }
                     self.from_cache = false;
                     self.versions_pending = self.products.len();
-                    self.scan_time = chrono::Local::now().format("%b %-d %Y | %-I:%M:%S %p").to_string();
+                    self.versions_total = self.products.len();
                     if self.selected.is_none() {
                         self.selected = self.products.first().map(|p| p.signature);
                         self.developer.signature = self.selected;
                     }
                     self.details.clear();
                     if let Some(signature) = self.select_on_scan.take() {
-                        self.show_details = true;
+                        self.show_details = self.open_details_on_scan;
                         self.selected = Some(signature);
                         self.developer.signature = Some(signature);
                         if self.view == View::Developer {
@@ -471,10 +620,7 @@ impl App {
                     }
                     if let Some(wanted) = self.run_on_scan.take() {
                         let found = self.catalog.modules.iter().enumerate().find_map(|(index, module)| {
-                            let entry = module
-                                .methods
-                                .iter()
-                                .find(|m| m.name.eq_ignore_ascii_case(&wanted) || m.id.to_string() == wanted)?;
+                            let entry = module.methods.iter().find(|m| m.name.eq_ignore_ascii_case(&wanted) || m.id.to_string() == wanted)?;
                             Some((index, entry.clone()))
                         });
                         match found {
@@ -486,6 +632,11 @@ impl App {
                             None => self.print(&format!("No method \"{wanted}\" on the module list.\n")),
                         }
                     }
+                    if let Some(text) = self.request_on_scan.take() {
+                        self.request_text = text;
+                        self.example = None;
+                        self.run_request(false);
+                    }
                     if self.request_text.is_empty() {
                         if let Some(first) = self.catalog.modules.get(self.module).and_then(|m| m.methods.first()).cloned() {
                             self.load_example(&first);
@@ -493,24 +644,27 @@ impl App {
                     }
                     let signatures: Vec<i64> = self.products.iter().map(|p| p.signature).collect();
                     for signature in signatures {
-                        self.invoke(Tag::Version(signature), 100, Some(signature), &Value::Null, false);
+                        self.invoke(Tag::Version(signature, self.scan_id), 100, Some(signature), &Value::Null, false);
+                    }
+                    if self.versions_pending == 0 {
+                        self.finish_scan();
                     }
                 } else {
                     self.scan_error = Some(format!("Detection failed with code {}.", record.call.code));
                 }
             }
-            Tag::Version(signature) => {
-                let version = record
-                    .call
-                    .result()
-                    .and_then(|r| r.get("version")?.as_str().map(str::to_string))
-                    .unwrap_or_else(|| "unknown".into());
+            Tag::Version(_, scan) if *scan != self.scan_id => {} // an earlier scan's reply
+            Tag::Version(signature, _) => {
+                if !record.call.ok() {
+                    self.version_errors += 1;
+                }
+                let version = record.call.result().and_then(|r| r.get("version")?.as_str().map(str::to_string)).unwrap_or_else(|| "unknown".into());
                 if let Some(product) = self.products.iter_mut().find(|p| p.signature == *signature) {
                     product.version = Some(version);
                 }
                 self.versions_pending = self.versions_pending.saturating_sub(1);
                 if self.versions_pending == 0 && !self.scanning {
-                    cache::save(&cache::Cached { scanned: self.scan_time.clone(), products: self.products.clone() });
+                    self.finish_scan();
                 }
             }
             Tag::Detail(signature, method) => {
@@ -527,16 +681,32 @@ impl App {
                     self.print(&format!("{} failed with code {}\n", record.label, record.call.code));
                 }
             }
-            Tag::Developer => {
-                self.response_text = record.call.pretty_response();
-                self.running = false;
-                self.status = if record.call.ok() {
-                    format!("{} finished in {} ms", record.label, record.call.elapsed.as_millis())
-                } else {
-                    format!("{} returned code {}", record.label, record.call.code)
-                };
-                self.developer.running = false;
-                self.developer.last = Some(record.clone());
+            Tag::Console(ticket) => {
+                // Only the reply to the request JSON-In still holds is shown. A reply to a
+                // request that was changed or replaced meanwhile goes to the call log alone.
+                if self.awaiting == Some(*ticket) {
+                    self.awaiting = None;
+                    self.running = false;
+                    self.response_text = record.call.pretty_response();
+                    if let Some(category) = self.then_category.take() {
+                        self.category_filter = category;
+                    }
+                    self.status = if record.call.ok() {
+                        format!("{} finished in {} ms", record.label, record.call.elapsed.as_millis())
+                    } else {
+                        match crate::codes::name(record.call.code as i64) {
+                            Some(name) => format!("{} returned code {} ({name})", record.label, record.call.code),
+                            None => format!("{} returned code {}", record.label, record.call.code),
+                        }
+                    };
+                }
+            }
+            Tag::Reference(ticket) => {
+                if self.developer.ticket == Some(*ticket) {
+                    self.developer.ticket = None;
+                    self.developer.running = false;
+                    self.developer.last = Some(record.clone());
+                }
             }
         }
         self.write_capture(&record);
@@ -569,7 +739,11 @@ impl App {
             self.status = format!("Cannot switch SDK debug logging in {}: {error}", folder.display());
             return;
         }
-        self.print(if on { "SDK debug logging on. Starting the SDK again.\n" } else { "SDK debug logging off. Starting the SDK again.\n" });
+        self.print(if on {
+            "SDK debug logging on. Starting the SDK again.\n"
+        } else {
+            "SDK debug logging off. Starting the SDK again.\n"
+        });
         self.setup = Setup::Starting;
         self.engine.send(Request::Setup);
     }
@@ -598,7 +772,7 @@ impl App {
     fn write_capture(&mut self, record: &Record) {
         use std::io::Write;
         let Some(path) = &self.capture else { return };
-        if matches!(record.tag, Tag::Version(_)) {
+        if matches!(record.tag, Tag::Version(..)) {
             return;
         }
         let memory = record.memory.map_or(String::new(), |m| format!("  memory {:.1} MB", m as f64 / 1_048_576.0));
@@ -650,6 +824,77 @@ impl App {
         self.request_text = build_request(entry.id, signature, &params);
         self.example = Some(entry.name.clone());
         self.request_error = None;
+        self.scroll_to_method = true;
+    }
+
+    /// The products the category and the search leave in the list, as indexes.
+    fn shown_products(&self) -> Vec<usize> {
+        let needle = self.search.trim().to_lowercase();
+        self.products
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| self.category_filter == 0 || p.categories.contains(&self.category_filter))
+            .filter(|(_, p)| needle.is_empty() || p.name.to_lowercase().contains(&needle) || p.vendor.to_lowercase().contains(&needle))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Brings the selection in line with the list: nothing is selected when the list is
+    /// empty, so no request can go to a product that is no longer shown.
+    fn settle_selection(&mut self) {
+        if self.selected.is_some() {
+            self.preferred = self.selected;
+        }
+        let shown: Vec<i64> = self.shown_products().iter().map(|&i| self.products[i].signature).collect();
+        let settled = resolve_selection(&shown, self.selected, self.preferred);
+        if settled != self.selected {
+            self.selected = settled;
+            self.selection_changed();
+        }
+    }
+
+    /// Follows a change of the selected product through the rest of the window.
+    fn selection_changed(&mut self) {
+        self.developer.signature = self.selected;
+        self.retarget_request();
+        if let (true, Some(signature)) = (self.show_details, self.selected) {
+            if !self.details.contains_key(&signature) {
+                self.request_details(signature);
+            }
+        }
+    }
+
+    /// Keeps JSON-Out and the error line true to what JSON-In holds now.
+    fn sync_console(&mut self) {
+        // A reply belongs to the request it was sent for. Once JSON-In holds another request
+        // (another method, product or input) the old reply is taken away, and a reply still
+        // on its way will not be shown.
+        if self.sent.as_deref().is_some_and(|sent| !same_request(sent, &self.request_text)) {
+            self.sent = None;
+            self.response_text.clear();
+            if self.awaiting.take().is_some() {
+                self.running = false;
+                self.status = "The request changed; the earlier reply will not be shown".into();
+            }
+        }
+        // An error stays until the text it was found in has been put right.
+        if self.request_error.is_some() && self.error_for != self.request_text {
+            self.error_for = self.request_text.clone();
+            self.request_error = check_request(&self.request_text).err();
+        }
+    }
+
+    /// Why the request in JSON-In cannot run now, if it needs a product and none is selected.
+    fn blocked(&self) -> Option<&'static str> {
+        let method = crate::sdk::method_of(&self.request_text)?;
+        if !self.catalog.takes_product(method) || self.selected.is_some() {
+            return None;
+        }
+        Some(if self.products.is_empty() {
+            "No products have been detected yet, and this method needs one."
+        } else {
+            "No matching products. Clear the search or pick another category to run this method. Methods that do not need a product can still run."
+        })
     }
 
     /// Points the request in JSON-In at the newly chosen product.
@@ -669,27 +914,39 @@ impl App {
         if !self.ready() || self.running {
             return;
         }
-        let request = match serde_json::from_str::<Value>(self.request_text.trim()) {
-            Ok(request) => request,
+        // Never against a product the search or category has taken out of the list.
+        self.settle_selection();
+        self.error_for = self.request_text.clone();
+        let method = match check_request(&self.request_text) {
+            Ok(method) => method,
             Err(error) => {
-                self.request_error = Some(format!("JSON-In is not valid JSON: {error}"));
+                self.request_error = Some(error);
                 return;
             }
         };
-        let Some(method) = request.get("input").and_then(|i| i.get("method")).and_then(Value::as_i64) else {
-            self.request_error = Some("JSON-In needs an \"input\" object with a numeric \"method\".".into());
+        if let Some(reason) = self.blocked() {
+            self.request_error = Some(reason.into());
             return;
-        };
+        }
         self.request_error = None;
         if self.catalog.changes_system(method) && !confirmed {
             self.confirm = Some(method);
             return;
         }
+        let ticket = self.ticket();
+        self.awaiting = Some(ticket);
+        self.sent = Some(self.request_text.clone());
+        self.response_text.clear();
         self.running = true;
         self.pending += 1;
         let label = self.catalog.method_label(method);
         self.status = format!("Running {label}");
-        self.engine.send(Request::Invoke { tag: Tag::Developer, label, json: self.request_text.clone(), urgent: true });
+        self.engine.send(Request::Invoke {
+            tag: Tag::Console(ticket),
+            label,
+            json: self.request_text.clone(),
+            urgent: true,
+        });
     }
 
     fn print(&mut self, text: &str) {
@@ -708,10 +965,16 @@ impl App {
     fn sidebar(&mut self, ctx: &egui::Context) {
         let mut pick: Option<usize> = None;
         let mut pick_method: Option<ModuleMethod> = None;
+        let mut scroll = self.scroll_to_method;
         egui::SidePanel::left("sidebar")
             .resizable(false)
-            .exact_width(264.0)
-            .frame(egui::Frame::new().fill(SIDEBAR).inner_margin(egui::Margin { left: 12, right: 12, top: 26, bottom: 14 }))
+            .exact_width(SIDEBAR_WIDTH)
+            .frame(egui::Frame::new().fill(SIDEBAR).inner_margin(egui::Margin {
+                left: 12,
+                right: 12,
+                top: 26,
+                bottom: 14,
+            }))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
@@ -733,7 +996,11 @@ impl App {
                         ui.vertical(|ui| {
                             ui.label(RichText::new("Version").color(MUTED).size(12.5));
                             ui.label(RichText::new(self.sdk_version.as_deref().unwrap_or("SDK not loaded")).color(INK).size(13.5));
-                            let source = if self.catalog.from_docs { "Methods from the online documentation" } else { "Methods from the built-in list" };
+                            let source = if self.catalog.from_docs {
+                                "Methods from the online documentation"
+                            } else {
+                                "Methods from the built-in list"
+                            };
                             ui.label(RichText::new(source).color(MUTED).size(11.5));
                             ui.add_space(12.0);
                             ui.hyperlink_to(bold("Help", 14.0).color(BLUE), format!("{DOCS}index.html"));
@@ -746,7 +1013,13 @@ impl App {
                     for (index, module) in self.catalog.modules.iter().enumerate() {
                         let open = self.module == index;
                         let title = format!("{}  ({})", module_title(&module.name), module.methods.len());
-                        if nav_item(ui, module_icon(&module.name), &title, open).clicked() {
+                        // A module whose library the SDK did not load is marked, not hidden.
+                        let problem = module_problem(&self.modules, &module.name);
+                        let mut item = nav_item(ui, module_icon(&module.name), &title, open, problem.is_some());
+                        if let Some(problem) = &problem {
+                            item = item.on_hover_text(problem);
+                        }
+                        if item.clicked() {
                             pick = Some(index);
                         }
                         // The chosen module lists every one of its methods underneath.
@@ -754,7 +1027,13 @@ impl App {
                             for entry in &module.methods {
                                 let current = self.example.as_deref() == Some(entry.name.as_str());
                                 let note = if entry.deprecated { ", deprecated" } else { "" };
-                                if method_item(ui, &entry.name, current, entry.deprecated).on_hover_text(format!("{} (method {}{note})", entry.name, entry.id)).clicked() {
+                                let item = method_item(ui, &entry.name, current, entry.deprecated).on_hover_text(format!("{} (method {}{note})", entry.name, entry.id));
+                                if current && scroll {
+                                    // Just far enough to bring the selected method into view.
+                                    item.scroll_to_me(None);
+                                    scroll = false;
+                                }
+                                if item.clicked() {
                                     pick_method = Some(entry.clone());
                                 }
                             }
@@ -763,11 +1042,11 @@ impl App {
                     }
                 });
             });
+        self.scroll_to_method = false;
+        // Opening a module shows its methods. The request in JSON-In is left alone until a
+        // method is picked, so an edited request is not lost to a click on a module.
         if let Some(index) = pick {
             self.module = index;
-            if let Some(first) = self.catalog.modules[index].methods.first().cloned() {
-                self.load_example(&first);
-            }
         }
         if let Some(entry) = pick_method {
             self.load_example(&entry);
@@ -775,355 +1054,598 @@ impl App {
     }
 
     fn home_view(&mut self, ctx: &egui::Context) {
+        self.settle_selection();
+        self.sync_console();
         self.sidebar(ctx);
-        if self.show_details {
-            if let Some(signature) = self.selected {
-                self.product_panel(ctx, signature);
-            }
-        }
 
-        // Status line at the bottom.
+        let width = ctx.screen_rect().width();
+        let details = if self.show_details { self.selected } else { None };
+        let beside = width >= DETAILS_BESIDE;
+        if let (Some(signature), true) = (details, beside) {
+            // Never so wide that the console beside it is squeezed.
+            let most = (width - SIDEBAR_WIDTH - 820.0).max(320.0);
+            egui::SidePanel::right("product")
+                .default_width(430.0_f32.min(most))
+                .width_range(300.0..=most)
+                .show(ctx, |ui| self.product_details(ui, signature));
+        }
+        self.footer(ctx);
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin {
+                left: 22,
+                right: 22,
+                top: 14,
+                bottom: 4,
+            }))
+            .show(ctx, |ui| {
+                self.header(ui);
+                ui.add_space(4.0);
+                ui.separator();
+                self.scan_status(ui);
+                ui.add_space(8.0);
+                self.product_row(ui);
+                ui.add_space(10.0);
+                match details {
+                    // In a window too small for both, the details take the console's place.
+                    Some(signature) if !beside => {
+                        card().show(ui, |ui| self.product_details(ui, signature));
+                    }
+                    _ => self.console(ui),
+                }
+            });
+
+        self.modules_window(ctx);
+        self.confirm_dialog(ctx);
+        self.restart_dialog(ctx);
+    }
+
+    /// The status line at the bottom. The message is cut short with "…" when the line is
+    /// full; the notices on the right are always shown whole.
+    fn footer(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("footer")
-            .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin { left: 22, right: 22, top: 8, bottom: 10 }))
+            .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin {
+                left: 22,
+                right: 22,
+                top: 8,
+                bottom: 10,
+            }))
             .show(ctx, |ui| {
                 ui.separator();
                 ui.horizontal(|ui| {
+                    let missing = self.modules.iter().filter(|m| !m.loaded()).count();
                     let (colour, text) = match &self.setup {
                         Setup::Failed(_) => (RED, "SDK not started".to_string()),
                         Setup::Starting => (AMBER, "Starting the SDK".to_string()),
                         Setup::Ready(_) if self.update.is_some() => (AMBER, self.update_status.clone()),
                         Setup::Ready(_) if self.running => (AMBER, self.status.clone()),
+                        Setup::Ready(_) if self.status.is_empty() && missing > 0 => (AMBER, "Ready, SDK partly set up".to_string()),
                         Setup::Ready(_) if self.status.is_empty() => (GREEN, "Ready".to_string()),
                         Setup::Ready(_) => (GREEN, self.status.clone()),
                     };
-                    dot(ui, colour);
-                    ui.label(RichText::new(text).color(INK).size(13.5));
-                    if self.update.is_some() || self.running {
-                        ui.spinner();
-                    }
-                    if crate::LIMITED.load(std::sync::atomic::Ordering::Relaxed) {
-                        ui.separator();
-                        ui.label(RichText::new("Running without administrator rights").color(AMBER).size(12.5))
-                            .on_hover_text("Started with --no-elevate. Methods that need administrator rights will fail.");
-                    }
-                    if self.sdk_debug() {
-                        ui.separator();
-                        let link = ui
-                            .link(RichText::new("SDK debug logging on").color(AMBER).size(12.5))
-                            .on_hover_text("v4DebugInfo_*.log files are being written in the SDK folder. Click to open it.");
-                        if let (true, Some(folder)) = (link.clicked(), self.sdk_dir()) {
-                            open_path(&folder);
+                    // The notices take this much room; when the line cannot hold them and a
+                    // readable status as well, the notices go on a line of their own.
+                    let limited = crate::LIMITED.load(std::sync::atomic::Ordering::Relaxed);
+                    let notices = [(missing > 0 && self.ready(), 200.0), (limited, 240.0), (self.sdk_debug(), 160.0), (self.capture.is_some(), 300.0)];
+                    let needed: f32 = notices.iter().filter(|(shown, _)| *shown).map(|(_, width)| width).sum();
+                    let two_lines = needed > 0.0 && ui.available_width() < needed + 340.0;
+                    let busy = self.update.is_some() || self.running;
+                    let status = |ui: &mut egui::Ui| {
+                        if busy {
+                            ui.spinner();
                         }
-                    }
-                    // Shown for as long as requests are being written to a file.
-                    if let Some(path) = &self.capture {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let link = ui
-                                .link(RichText::new(format!("Logging to {name}")).color(BLUE).size(12.5))
-                                .on_hover_text(format!("{}\nClick to open the log folder.", path.display()));
-                            if link.clicked() {
-                                open_path(&log_folder());
-                            }
-                            dot(ui, RED);
-                        });
-                    }
-                });
-            });
-
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin { left: 22, right: 22, top: 14, bottom: 4 }))
-            .show(ctx, |ui| {
-                // Title, Rescan and the menu.
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(bold("Framework assessment", 27.0).color(INK));
-                        ui.label(RichText::new("Discover products and inspect endpoint capabilities").color(SLATE).size(15.0));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.menu_button(bold("···", 18.0).color(INK), |ui| {
-                            let mut go = |ui: &mut egui::Ui, text: &str, view: View| {
-                                if ui.button(text).clicked() {
-                                    self.view = view;
-                                    ui.close_menu();
-                                }
-                            };
-                            go(ui, "Device profile", View::Device);
-                            go(ui, "License", View::License);
-                            go(ui, "Call log", View::Log);
-                            go(ui, "Method reference", View::Developer);
-                            ui.separator();
-                            let mut logging = self.capture.is_some();
-                            if ui.checkbox(&mut logging, "Log requests to a file").on_hover_text("Write every request and its result to a log file").changed() {
-                                self.set_capture(logging);
-                                ui.close_menu();
-                            }
-                            if let Some(path) = self.capture.clone() {
-                                if ui.button("Open the log file").clicked() {
-                                    open_path(&path);
-                                    ui.close_menu();
-                                }
-                                if ui.button("Copy the log file path").clicked() {
-                                    ui.ctx().copy_text(path.display().to_string());
-                                    self.status = "Log file path copied to the clipboard".into();
-                                    ui.close_menu();
-                                }
-                            }
-                            // Always there, so earlier logs can be reached with logging off.
-                            if ui.button("Open the log folder").on_hover_text(log_folder().display().to_string()).clicked() {
-                                let folder = log_folder();
-                                let _ = std::fs::create_dir_all(&folder);
-                                open_path(&folder);
-                                ui.close_menu();
-                            }
-                            let mut debugging = self.sdk_debug();
-                            // A plain on/off box, never greyed: a change made while the SDK is busy
-                            // or restarting waits its turn behind the call in progress.
-                            let switch = ui
-                                .checkbox(&mut debugging, "SDK debug logging (v4Debug)")
-                                .on_hover_text("The SDK's own detailed trace, for OPSWAT support. Restarts the SDK. Stays on until switched off.");
-                            if switch.changed() {
-                                self.set_sdk_debug(debugging);
-                                ui.close_menu();
-                            }
-                            if self.sdk_debug() && ui.button("Open the SDK debug log folder").on_hover_text("The v4DebugInfo_*.log files").clicked() {
-                                if let Some(folder) = self.sdk_dir() {
-                                    open_path(&folder);
-                                }
-                                ui.close_menu();
-                            }
-                            ui.separator();
-                            if ui.add_enabled(self.selected.is_some(), egui::Button::new("Product details")).clicked() {
-                                self.show_details = true;
-                                if let Some(signature) = self.selected {
-                                    if !self.details.contains_key(&signature) {
-                                        self.request_details(signature);
-                                    }
-                                }
-                                ui.close_menu();
-                            }
-                        });
-                        ui.add_space(6.0);
-                        if primary_button(ui, "⟳  Rescan", self.ready() && !self.scanning).clicked() {
-                            self.scan();
-                        }
-                        ui.add_space(6.0);
-                        if self.update.is_some() {
-                            ui.add_enabled(false, secondary("Updating…"));
-                        } else if ui.add(secondary("⬇  Update SDK")).on_hover_text("Download the latest SDK and Analog catalogue data").clicked() {
-                            self.start_update();
-                        }
-                        ui.add_space(6.0);
-                        if ui.add(secondary("Logs")).on_hover_text(format!("Open the log folder\n{}", log_folder().display())).clicked() {
-                            let folder = log_folder();
-                            let _ = std::fs::create_dir_all(&folder);
-                            open_path(&folder);
-                        }
-                    });
-                });
-                ui.add_space(4.0);
-                ui.separator();
-
-                // Scan status.
-                ui.horizontal(|ui| {
-                    let starting = matches!(self.setup, Setup::Starting);
-                    let (colour, text) = if let Some(error) = &self.scan_error {
-                        (RED, error.clone())
-                    } else if (self.scanning || starting) && self.from_cache {
-                        (AMBER, "Refreshing saved results".to_string())
-                    } else if self.scanning || starting {
-                        (AMBER, "Scanning".to_string())
-                    } else if matches!(self.setup, Setup::Failed(_)) {
-                        (RED, "Not scanned".to_string())
-                    } else {
-                        (GREEN, "Scan complete".to_string())
+                        ui.add(egui::Label::new(RichText::new(&text).color(INK).size(13.5)).truncate()).on_hover_text(&text);
                     };
-                    dot(ui, colour);
-                    ui.label(bold(&text, 16.0).color(INK));
-                    if !self.scan_time.is_empty() {
-                        ui.separator();
-                        ui.label(RichText::new(&self.scan_time).color(INK).size(14.0));
-                    }
-                    if self.scanning {
-                        ui.spinner();
-                    }
-                    if self.versions_pending > 0 && !self.scanning {
-                        ui.label(RichText::new(format!("reading versions, {} left", self.versions_pending)).color(MUTED).size(12.5));
-                    }
-                });
-                ui.add_space(8.0);
-
-                // Product, category and search.
-                let needle = self.search.to_lowercase();
-                let shown: Vec<usize> = self
-                    .products
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| self.category_filter == 0 || p.categories.contains(&self.category_filter))
-                    .filter(|(_, p)| needle.is_empty() || p.name.to_lowercase().contains(&needle) || p.vendor.to_lowercase().contains(&needle))
-                    .map(|(i, _)| i)
-                    .collect();
-                let before = self.selected;
-                card().show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(bold("Product", 16.0).color(INK));
-                        ui.add_space(14.0);
-                        // The box holds one product at a time; say how many more the list has.
-                        let current = match self.selected_product() {
-                            Some(p) if shown.len() > 1 => {
-                                let place = shown.iter().position(|&i| self.products[i].signature == p.signature).map_or(1, |n| n + 1);
-                                format!("{} ({})   {place} of {}", p.name, p.signature, shown.len())
-                            }
-                            Some(p) => format!("{} ({})", p.name, p.signature),
-                            None => "No product".to_string(),
-                        };
-                        egui::ComboBox::from_id_salt("product").selected_text(RichText::new(current).size(14.5)).width(300.0).height(420.0).show_ui(ui, |ui| {
-                            for &index in &shown {
-                                let product = &self.products[index];
-                                let text = match &product.version {
-                                    Some(version) => format!("{} ({})   {version}", product.name, product.signature),
-                                    None => format!("{} ({})", product.name, product.signature),
-                                };
-                                ui.selectable_value(&mut self.selected, Some(product.signature), text);
-                            }
-                            if shown.is_empty() {
-                                ui.label(RichText::new("No products match").color(MUTED));
-                            }
-                        });
-                        ui.add_space(8.0);
-                        let current = if self.category_filter == 0 { "All products".to_string() } else { self.catalog.category_name(self.category_filter) };
-                        egui::ComboBox::from_id_salt("category").selected_text(RichText::new(current).size(14.5)).width(230.0).height(420.0).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.category_filter, 0, "All products");
-                            // Alphabetical, like the methods on the left.
-                            let mut categories: Vec<_> = self.catalog.categories.iter().filter(|c| c.id != 0).collect();
-                            categories.sort_by_key(|c| c.friendly_name.to_lowercase());
-                            for category in categories {
-                                let count = self.products.iter().filter(|p| p.categories.contains(&category.id)).count();
-                                if count > 0 {
-                                    ui.selectable_value(&mut self.category_filter, category.id, format!("{} ({count})", category.friendly_name));
-                                }
-                            }
-                        });
-                        ui.add_space(8.0);
-                        egui::Frame::new().stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-                            ui.label(RichText::new("🔍").color(SLATE));
-                            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search products").frame(false).desired_width(f32::INFINITY));
-                        });
-                    });
-                });
-                // A search or category that hides the chosen product moves to the first match.
-                if !shown.is_empty() && !self.selected.is_some_and(|s| shown.iter().any(|&i| self.products[i].signature == s)) {
-                    self.selected = Some(self.products[shown[0]].signature);
-                }
-                if self.selected != before {
-                    self.developer.signature = self.selected;
-                    self.retarget_request();
-                    if let (true, Some(signature)) = (self.show_details, self.selected) {
-                        if !self.details.contains_key(&signature) {
-                            self.request_details(signature);
-                        }
-                    }
-                }
-                ui.add_space(10.0);
-
-                // API console.
-                let mut example: Option<ModuleMethod> = None;
-                let mut run = false;
-                card().show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(bold("API Console", 24.0).color(INK));
-                        ui.separator();
-                        let chip = egui::Button::new(bold("ℹ  Example payloads", 14.0).color(BLUE)).fill(CHIP).stroke(egui::Stroke::NONE).corner_radius(6.0);
-                        egui::menu::menu_custom_button(ui, chip, |ui| {
-                            ui.set_min_width(240.0);
-                            let module = &self.catalog.modules[self.module];
-                            ui.label(RichText::new(module_title(&module.name)).color(MUTED).size(12.0));
-                            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                                for entry in &module.methods {
-                                    if ui.button(format!("{}   {}", entry.name, entry.id)).clicked() {
-                                        example = Some(entry.clone());
-                                        ui.close_menu();
-                                    }
-                                }
-                                if module.methods.is_empty() {
-                                    ui.label(RichText::new("No examples for this module yet").color(MUTED));
-                                }
+                    if two_lines {
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                dot(ui, colour);
+                                status(ui);
+                            });
+                            ui.horizontal(|ui| {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.footer_notices(ui, missing, false));
                             });
                         });
-                        if let Some(name) = &self.example {
-                            ui.label(RichText::new(name).color(SLATE).size(13.5));
-                        }
+                    } else {
+                        dot(ui, colour);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            run = primary_button(ui, "▶  Run request", self.ready() && !self.running).clicked();
-                            // The SDK documentation page of the method in JSON-In.
-                            let method = serde_json::from_str::<Value>(&self.request_text)
-                                .ok()
-                                .and_then(|r| r.get("input")?.get("method")?.as_i64())
-                                .and_then(|id| self.catalog.method(id));
-                            let link = match method {
-                                Some(m) => method_page(m.id, &m.friendly_name),
-                                None => API_DOCS.to_string(),
-                            };
-                            ui.add_space(6.0);
-                            ui.hyperlink_to(bold("Documentation", 14.0).color(BLUE), link).on_hover_text("Open this method in the SDK documentation");
-                            ui.add_space(6.0);
-                            if let Some(error) = &self.request_error {
-                                ui.colored_label(RED, error);
-                            }
+                            self.footer_notices(ui, missing, true);
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), status);
                         });
-                    });
-                    ui.add_space(8.0);
-
-                    let mut format = false;
-                    let mut clear = false;
-                    let mut copy_request = false;
-                    let mut copied: Option<&str> = None;
-                    ui.columns(2, |columns| {
-                        panel(&mut columns[0], "JSON-In", |ui| {
-                            copy_request = copy_button(ui, "copy_in", "Copy", true);
-                            format = ui.add(secondary("<>  Format")).clicked();
-                        }, |ui| json_editor(ui, "json_in", &mut self.request_text));
-                        panel(&mut columns[1], "JSON-Out", |ui| {
-                            clear = ui.add(secondary("Clear")).clicked();
-                            if copy_button(ui, "copy_out", "Copy", true) {
-                                ui.ctx().copy_text(self.response_text.clone());
-                                copied = Some("JSON-Out");
-                            }
-                        }, |ui| {
-                            let mut shown = self.response_text.as_str();
-                            json_editor(ui, "json_out", &mut shown);
-                        });
-                    });
-                    if copy_request {
-                        ui.ctx().copy_text(self.request_text.clone());
-                        copied = Some("JSON-In");
-                    }
-                    if let Some(what) = copied {
-                        self.status = format!("{what} copied to the clipboard");
-                    }
-                    if format {
-                        match serde_json::from_str::<Value>(self.request_text.trim()) {
-                            Ok(value) => {
-                                self.request_text = serde_json::to_string_pretty(&value).unwrap_or_default();
-                                self.request_error = None;
-                            }
-                            Err(error) => self.request_error = Some(format!("JSON-In is not valid JSON: {error}")),
-                        }
-                    }
-                    if clear {
-                        self.response_text.clear();
                     }
                 });
-                if let Some(entry) = example {
-                    self.load_example(&entry);
+            });
+    }
+
+    /// The standing notices at the right of the status line, laid out from the right.
+    /// `divide_last` draws a divider after the last one, towards the status text.
+    fn footer_notices(&mut self, ui: &mut egui::Ui, missing: usize, divide_last: bool) {
+        let mut first = true;
+        let mut divide = |ui: &mut egui::Ui| {
+            if !std::mem::take(&mut first) {
+                ui.separator();
+            }
+        };
+        // Shown for as long as requests are being written to a file.
+        if let Some(path) = &self.capture {
+            divide(ui);
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let link = ui
+                .link(RichText::new(format!("Logging to {name}")).color(BLUE).size(12.5))
+                .on_hover_text(format!("{}\nClick to open the log folder.", path.display()));
+            if link.clicked() {
+                open_path(&log_folder());
+            }
+            dot(ui, RED);
+        }
+        if self.sdk_debug() {
+            divide(ui);
+            let link = ui
+                .link(RichText::new("SDK debug logging on").color(AMBER).size(12.5))
+                .on_hover_text("v4DebugInfo_*.log files are being written in the SDK folder. Click to open it.");
+            if let (true, Some(folder)) = (link.clicked(), self.sdk_dir()) {
+                open_path(&folder);
+            }
+        }
+        if crate::LIMITED.load(std::sync::atomic::Ordering::Relaxed) {
+            divide(ui);
+            ui.label(RichText::new("Running without administrator rights").color(AMBER).size(12.5))
+                .on_hover_text("Started with --no-elevate. Methods that need administrator rights will fail.");
+        }
+        if missing > 0 && self.ready() {
+            divide(ui);
+            let text = if missing == 1 {
+                "1 SDK module not available".to_string()
+            } else {
+                format!("{missing} SDK modules not available")
+            };
+            let link = ui
+                .link(RichText::new(text).color(AMBER).size(12.5))
+                .on_hover_text("The SDK started, but not every module loaded. Click to see which, and why.");
+            if link.clicked() {
+                self.show_modules = true;
+            }
+        }
+        if divide_last && !first {
+            ui.separator();
+        }
+    }
+
+    /// Title and the buttons beside it; the buttons move under the title in a narrow window.
+    fn header(&mut self, ui: &mut egui::Ui) {
+        if ui.available_width() < NARROW {
+            ui.label(bold("Framework assessment", 24.0).color(INK));
+            ui.label(RichText::new("Discover products and inspect endpoint capabilities").color(SLATE).size(14.0));
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                self.logs_button(ui);
+                self.update_button(ui);
+                self.rescan_button(ui);
+                self.more_menu(ui);
+            });
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(bold("Framework assessment", 27.0).color(INK));
+                ui.label(RichText::new("Discover products and inspect endpoint capabilities").color(SLATE).size(15.0));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.more_menu(ui);
+                ui.add_space(6.0);
+                self.rescan_button(ui);
+                ui.add_space(6.0);
+                self.update_button(ui);
+                ui.add_space(6.0);
+                self.logs_button(ui);
+            });
+        });
+    }
+
+    fn logs_button(&mut self, ui: &mut egui::Ui) {
+        if ui.add(secondary("Logs")).on_hover_text(format!("Open the log folder\n{}", log_folder().display())).clicked() {
+            let folder = log_folder();
+            let _ = std::fs::create_dir_all(&folder);
+            open_path(&folder);
+        }
+    }
+
+    fn update_button(&mut self, ui: &mut egui::Ui) {
+        if self.update.is_some() {
+            ui.add_enabled(false, secondary("Updating…"));
+        } else if ui.add(secondary("⬇  Update SDK")).on_hover_text("Download the latest SDK and Analog catalogue data").clicked() {
+            self.start_update();
+        }
+    }
+
+    /// Rescan waits until the scan under way has finished, versions included.
+    fn rescan_button(&mut self, ui: &mut egui::Ui) {
+        let free = self.ready() && !self.scan_busy();
+        let button = primary_button(ui, "⟳  Rescan", free);
+        let button = if self.scan_busy() { button.on_hover_text("A scan is under way") } else { button };
+        if button.clicked() && free {
+            self.scan();
+        }
+    }
+
+    fn more_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(bold("···", 18.0).color(INK), |ui| {
+            let mut go = |ui: &mut egui::Ui, text: &str, view: View| {
+                if ui.button(text).clicked() {
+                    self.view = view;
+                    ui.close_menu();
                 }
-                if run {
-                    self.run_request(false);
+            };
+            go(ui, "Device profile", View::Device);
+            go(ui, "License", View::License);
+            go(ui, "Call log", View::Log);
+            go(ui, "Method reference", View::Developer);
+            if ui.button("SDK modules").on_hover_text("The modules the SDK loaded, and those it could not").clicked() {
+                self.show_modules = true;
+                ui.close_menu();
+            }
+            ui.separator();
+            let mut logging = self.capture.is_some();
+            if ui
+                .checkbox(&mut logging, "Log requests to a file")
+                .on_hover_text("Write every request and its result to a log file")
+                .changed()
+            {
+                self.set_capture(logging);
+                ui.close_menu();
+            }
+            if let Some(path) = self.capture.clone() {
+                if ui.button("Open the log file").clicked() {
+                    open_path(&path);
+                    ui.close_menu();
+                }
+                if ui.button("Copy the log file path").clicked() {
+                    ui.ctx().copy_text(path.display().to_string());
+                    self.status = "Log file path copied to the clipboard".into();
+                    ui.close_menu();
+                }
+            }
+            // Always there, so earlier logs can be reached with logging off.
+            if ui.button("Open the log folder").on_hover_text(log_folder().display().to_string()).clicked() {
+                let folder = log_folder();
+                let _ = std::fs::create_dir_all(&folder);
+                open_path(&folder);
+                ui.close_menu();
+            }
+            let mut debugging = self.sdk_debug();
+            // A plain on/off box, never greyed: a change made while the SDK is busy
+            // or restarting waits its turn behind the call in progress.
+            let switch = ui
+                .checkbox(&mut debugging, "SDK debug logging (v4Debug)")
+                .on_hover_text("The SDK's own detailed trace, for OPSWAT support. Restarts the SDK. Stays on until switched off.");
+            if switch.changed() {
+                self.set_sdk_debug(debugging);
+                ui.close_menu();
+            }
+            if self.sdk_debug() && ui.button("Open the SDK debug log folder").on_hover_text("The v4DebugInfo_*.log files").clicked() {
+                if let Some(folder) = self.sdk_dir() {
+                    open_path(&folder);
+                }
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui.add_enabled(self.selected.is_some(), egui::Button::new("Product details")).clicked() {
+                self.show_details = true;
+                if let Some(signature) = self.selected {
+                    if !self.details.contains_key(&signature) {
+                        self.request_details(signature);
+                    }
+                }
+                ui.close_menu();
+            }
+        });
+    }
+
+    /// Where the scan stands: starting, detecting, reading versions, or how it ended.
+    fn scan_status(&mut self, ui: &mut egui::Ui) {
+        let state = self.scan_state();
+        let (colour, text, note) = match &state {
+            ScanState::Initializing => (AMBER, "Initializing SDK", String::new()),
+            ScanState::Detecting => (AMBER, "Detecting products", String::new()),
+            ScanState::ReadingVersions { done, total } => (AMBER, "Reading product versions", format!("{done} of {total}")),
+            ScanState::Complete => (GREEN, "Scan complete", String::new()),
+            ScanState::CompleteWithErrors(1) => (AMBER, "Scan completed with errors", "1 product version could not be read".to_string()),
+            ScanState::CompleteWithErrors(count) => (AMBER, "Scan completed with errors", format!("{count} product versions could not be read")),
+            ScanState::Failed(error) => (RED, "Scan failed", error.clone()),
+            ScanState::NotScanned => (MUTED, "Not scanned", String::new()),
+        };
+        let busy = matches!(state, ScanState::Initializing | ScanState::Detecting | ScanState::ReadingVersions { .. });
+        ui.horizontal_wrapped(|ui| {
+            dot(ui, colour);
+            ui.label(bold(text, 16.0).color(INK));
+            if !note.is_empty() {
+                ui.label(RichText::new(note).color(SLATE).size(13.5));
+            }
+            if busy {
+                ui.spinner();
+            }
+            if !self.scan_time.is_empty() {
+                ui.separator();
+                // While a scan runs, the time shown is still that of the scan before it.
+                let time = if busy { format!("last scan {}", self.scan_time) } else { self.scan_time.clone() };
+                ui.label(RichText::new(time).color(INK).size(14.0));
+            }
+            if busy && self.from_cache {
+                ui.label(RichText::new("showing saved results").color(MUTED).size(12.5));
+            }
+        });
+    }
+
+    /// Product, category and search.
+    fn product_row(&mut self, ui: &mut egui::Ui) {
+        let shown = self.shown_products();
+        let before = self.selected;
+        card().show(ui, |ui| {
+            let narrow = ui.available_width() < NARROW - 40.0;
+            // In a narrow window the two lists share the row and the search goes underneath.
+            let (product_width, category_width) = if narrow {
+                let each = ((ui.available_width() - 110.0) / 2.0).max(150.0);
+                (each.min(300.0), each.min(230.0))
+            } else {
+                (300.0, 230.0)
+            };
+            ui.horizontal(|ui| {
+                ui.label(bold("Product", 16.0).color(INK));
+                ui.add_space(14.0);
+                // The box holds one product at a time; say how many more the list has.
+                let current = match self.selected_product() {
+                    _ if shown.is_empty() && !self.products.is_empty() => "No matching products".to_string(),
+                    Some(p) if shown.len() > 1 => {
+                        let place = shown.iter().position(|&i| self.products[i].signature == p.signature).map_or(1, |n| n + 1);
+                        format!("{} ({})   {place} of {}", p.name, p.signature, shown.len())
+                    }
+                    Some(p) => format!("{} ({})", p.name, p.signature),
+                    None => "No product".to_string(),
+                };
+                let colour = if shown.is_empty() { MUTED } else { INK };
+                egui::ComboBox::from_id_salt("product")
+                    .selected_text(RichText::new(current).size(14.5).color(colour))
+                    .width(product_width)
+                    .height(420.0)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for &index in &shown {
+                            let product = &self.products[index];
+                            let text = match &product.version {
+                                Some(version) => format!("{} ({})   {version}", product.name, product.signature),
+                                None => format!("{} ({})", product.name, product.signature),
+                            };
+                            ui.selectable_value(&mut self.selected, Some(product.signature), text);
+                        }
+                        if shown.is_empty() {
+                            ui.label(RichText::new("No matching products").color(MUTED));
+                        }
+                    });
+                ui.add_space(8.0);
+                let current = if self.category_filter == 0 {
+                    "All products".to_string()
+                } else {
+                    self.catalog.category_name(self.category_filter)
+                };
+                egui::ComboBox::from_id_salt("category")
+                    .selected_text(RichText::new(current).size(14.5))
+                    .width(category_width)
+                    .height(420.0)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.category_filter, 0, "All products");
+                        // Alphabetical, like the methods on the left.
+                        let mut categories: Vec<_> = self.catalog.categories.iter().filter(|c| c.id != 0).collect();
+                        categories.sort_by_key(|c| c.friendly_name.to_lowercase());
+                        for category in categories {
+                            let count = self.products.iter().filter(|p| p.categories.contains(&category.id)).count();
+                            if count > 0 {
+                                ui.selectable_value(&mut self.category_filter, category.id, format!("{} ({count})", category.friendly_name));
+                            }
+                        }
+                    });
+                if !narrow {
+                    ui.add_space(8.0);
+                    search_box(ui, &mut self.search);
                 }
             });
+            if narrow {
+                ui.add_space(6.0);
+                search_box(ui, &mut self.search);
+            }
+        });
+        if self.selected != before {
+            self.selection_changed();
+        }
+        // A search or category that hides the chosen product moves to the first match, and
+        // one that hides every product leaves none selected.
+        self.settle_selection();
+    }
 
-        self.confirm_dialog(ctx);
-        self.restart_dialog(ctx);
+    /// The API console: the request, the button that runs it, and the reply.
+    fn console(&mut self, ui: &mut egui::Ui) {
+        let mut example: Option<ModuleMethod> = None;
+        let mut run = false;
+        let blocked = self.blocked();
+        card().show(ui, |ui| {
+            let narrow = ui.available_width() < NARROW - 40.0;
+            ui.horizontal(|ui| {
+                ui.label(bold("API Console", if narrow { 20.0 } else { 24.0 }).color(INK));
+                ui.separator();
+                let chip = egui::Button::new(bold("ℹ  Example payloads", 14.0).color(BLUE))
+                    .fill(CHIP)
+                    .stroke(egui::Stroke::NONE)
+                    .corner_radius(6.0);
+                egui::menu::menu_custom_button(ui, chip, |ui| {
+                    ui.set_min_width(240.0);
+                    let module = &self.catalog.modules[self.module];
+                    ui.label(RichText::new(module_title(&module.name)).color(MUTED).size(12.0));
+                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                        for entry in &module.methods {
+                            if ui.button(format!("{}   {}", entry.name, entry.id)).clicked() {
+                                example = Some(entry.clone());
+                                ui.close_menu();
+                            }
+                        }
+                        if module.methods.is_empty() {
+                            ui.label(RichText::new("No examples for this module yet").color(MUTED));
+                        }
+                    });
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let can_run = self.ready() && !self.running && blocked.is_none();
+                    let button = primary_button(ui, "▶  Run request", can_run);
+                    let button = match blocked {
+                        Some(reason) => button.on_hover_text(reason),
+                        None => button,
+                    };
+                    run = button.clicked() && can_run;
+                    // The SDK documentation page of the method in JSON-In.
+                    let method = crate::sdk::method_of(&self.request_text).and_then(|id| self.catalog.method(id));
+                    let link = match method {
+                        Some(m) => method_page(m.id, &m.friendly_name),
+                        None => API_DOCS.to_string(),
+                    };
+                    ui.add_space(6.0);
+                    ui.hyperlink_to(bold("Documentation", 14.0).color(BLUE), link)
+                        .on_hover_text("Open this method in the SDK documentation");
+                    ui.add_space(6.0);
+                    // The method's name takes what room is left, cut short with "…" if need be.
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        if let Some(name) = &self.example {
+                            ui.add(egui::Label::new(RichText::new(name).color(SLATE).size(13.5)).truncate()).on_hover_text(name);
+                        }
+                    });
+                });
+            });
+            // Messages have a line of their own under the toolbar, where they wrap and cover
+            // nothing.
+            if let Some(error) = &self.request_error {
+                ui.add_space(6.0);
+                message_box(ui, error, RED, egui::Color32::from_rgb(0xfe, 0xf2, 0xf2));
+            } else if let Some(reason) = blocked {
+                ui.add_space(6.0);
+                message_box(ui, reason, INK, egui::Color32::from_rgb(0xff, 0xfb, 0xeb));
+            }
+            ui.add_space(8.0);
+
+            let mut format = false;
+            let mut clear = false;
+            let mut copy_request = false;
+            let mut copied: Option<&str> = None;
+            ui.columns(2, |columns| {
+                panel(
+                    &mut columns[0],
+                    "JSON-In",
+                    |ui| {
+                        copy_request = copy_button(ui, "copy_in", "Copy", true);
+                        format = ui.add(secondary("<>  Format")).clicked();
+                    },
+                    |ui| json_editor(ui, "json_in", &mut self.request_text),
+                );
+                panel(
+                    &mut columns[1],
+                    "JSON-Out",
+                    |ui| {
+                        clear = ui.add(secondary("Clear")).clicked();
+                        // What is copied is what is shown.
+                        if copy_button(ui, "copy_out", "Copy", true) {
+                            ui.ctx().copy_text(self.response_text.clone());
+                            copied = Some("JSON-Out");
+                        }
+                    },
+                    |ui| {
+                        let mut shown = self.response_text.as_str();
+                        json_editor(ui, "json_out", &mut shown);
+                    },
+                );
+            });
+            if copy_request {
+                ui.ctx().copy_text(self.request_text.clone());
+                copied = Some("JSON-In");
+            }
+            if let Some(what) = copied {
+                self.status = format!("{what} copied to the clipboard");
+            }
+            if format {
+                // Text that is not valid JSON is left exactly as typed.
+                self.error_for = self.request_text.clone();
+                match serde_json::from_str::<Value>(self.request_text.trim()) {
+                    Ok(value) => {
+                        self.request_text = serde_json::to_string_pretty(&value).unwrap_or_default();
+                        self.request_error = None;
+                    }
+                    Err(error) => self.request_error = Some(json_error(&error)),
+                }
+            }
+            if clear {
+                self.response_text.clear();
+                if self.awaiting.is_none() {
+                    self.sent = None;
+                }
+            }
+        });
+        if let Some(entry) = example {
+            self.load_example(&entry);
+        }
+        if run {
+            self.run_request(false);
+        }
+    }
+
+    /// Lists the SDK's modules as setup reported them: which loaded, which did not, and what
+    /// the SDK documentation says the code of each failure means.
+    fn modules_window(&mut self, ctx: &egui::Context) {
+        if !self.show_modules {
+            return;
+        }
+        let mut open = true;
+        let most = (ctx.screen_rect().size() - egui::vec2(60.0, 80.0)).max(egui::vec2(360.0, 260.0));
+        egui::Window::new("SDK modules")
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(620.0_f32.min(most.x))
+            .max_size(most)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                let missing = self.modules.iter().filter(|m| !m.loaded()).count();
+                let summary = crate::sdk::setup_summary(&self.modules);
+                ui.horizontal_wrapped(|ui| {
+                    dot(ui, if missing == 0 { GREEN } else { AMBER });
+                    ui.label(bold(if missing == 0 { "Setup complete" } else { "Setup partly complete" }, 15.0).color(INK));
+                    ui.label(RichText::new(summary).color(SLATE));
+                });
+                if let Some(folder) = self.sdk_dir() {
+                    ui.label(RichText::new(format!("SDK folder: {}", folder.display())).color(MUTED).size(12.5));
+                }
+                if missing > 0 {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("The SDK started and the loaded modules work. Methods of a module that is not available fail when they are run.").color(SLATE));
+                }
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(most.y - 150.0).show(ui, |ui| {
+                    egui::Grid::new("sdk_modules").num_columns(3).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
+                        for module in &self.modules {
+                            ui.label(RichText::new(&module.name).monospace());
+                            ui.label(module.version.as_deref().unwrap_or(""));
+                            if module.loaded() {
+                                ui.label(RichText::new("Loaded").color(GREEN));
+                            } else {
+                                ui.vertical(|ui| {
+                                    ui.set_max_width(330.0);
+                                    ui.label(RichText::new("Not available").color(AMBER));
+                                    ui.add(egui::Label::new(RichText::new(crate::codes::describe(module.code)).color(SLATE).size(12.5)).wrap());
+                                });
+                            }
+                            ui.end_row();
+                        }
+                    });
+                    if self.modules.is_empty() {
+                        ui.label(RichText::new("The SDK has not reported its modules yet.").color(MUTED));
+                    }
+                });
+            });
+        self.show_modules = open;
     }
 
     /// Asks before running a method that changes the endpoint.
@@ -1131,17 +1653,21 @@ impl App {
         let Some(method) = self.confirm else { return };
         let mut run = false;
         let mut cancel = false;
-        egui::Window::new("Run this request?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(format!("{} changes the endpoint.", self.catalog.method_label(method)));
-            if let Some(product) = self.selected_product().filter(|_| self.catalog.takes_product(method)) {
-                ui.label(format!("Product: {} ({})", product.name, product.signature));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                run = ui.button("Run it").clicked();
-                cancel = ui.button("Cancel").clicked();
+        egui::Window::new("Run this request?")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!("{} changes the endpoint.", self.catalog.method_label(method)));
+                if let Some(product) = self.selected_product().filter(|_| self.catalog.takes_product(method)) {
+                    ui.label(format!("Product: {} ({})", product.name, product.signature));
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    run = ui.button("Run it").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
             });
-        });
         if run || cancel {
             self.confirm = None;
         }
@@ -1154,13 +1680,26 @@ impl App {
     fn back_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("back").frame(egui::Frame::new().fill(SIDEBAR).inner_margin(10.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.add(egui::Label::new(bold("⏴ Home", 14.0).color(BLUE)).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if ui
+                    .add(egui::Label::new(bold("⏴ Home", 14.0).color(BLUE)).sense(egui::Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     self.view = View::Home;
                 }
                 ui.separator();
-                for (view, text) in [(View::Device, "Device profile"), (View::License, "License"), (View::Log, "Call log"), (View::Developer, "Method reference")] {
+                for (view, text) in [
+                    (View::Device, "Device profile"),
+                    (View::License, "License"),
+                    (View::Log, "Call log"),
+                    (View::Developer, "Method reference"),
+                ] {
                     let colour = if self.view == view { INK } else { BLUE };
-                    if ui.add(egui::Label::new(RichText::new(text).color(colour)).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if ui
+                        .add(egui::Label::new(RichText::new(text).color(colour)).sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         self.view = view;
                     }
                     ui.add_space(8.0);
@@ -1169,55 +1708,59 @@ impl App {
         });
     }
 
-    fn product_panel(&mut self, ctx: &egui::Context, signature: i64) {
-        let Some(product) = self.products.iter().find(|p| p.signature == signature).cloned() else { return };
+    /// What is known about one product. Drawn beside the console in a wide window and in
+    /// the console's place in a smaller one.
+    fn product_details(&mut self, ui: &mut egui::Ui, signature: i64) {
+        let Some(product) = self.products.iter().find(|p| p.signature == signature).cloned() else {
+            return;
+        };
         let mut refresh = false;
         let mut open_developer = false;
         let mut close = false;
 
-        egui::SidePanel::right("product").default_width(430.0).min_width(300.0).show(ctx, |ui| {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.heading(&product.name);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    close = ui.button("Close").clicked();
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close = ui.button("Close").on_hover_text("Back to the API console").clicked();
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(&product.name).heading()).truncate()).on_hover_text(&product.name);
                 });
             });
-            egui::Grid::new("product_facts").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-                let mut fact = |name: &str, value: String| {
-                    ui.label(RichText::new(name).weak());
-                    ui.label(value);
-                    ui.end_row();
-                };
-                fact("Vendor", product.vendor.clone());
-                fact("Version", product.version.clone().unwrap_or_else(|| "…".into()));
-                fact("Signature", format!("{} ({})", product.signature, product.sig_name));
-                let names: Vec<String> = product.categories.iter().map(|&c| self.catalog.category_name(c)).collect();
-                fact("Categories", names.join(", "));
-            });
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                refresh = ui.button("Refresh").clicked();
-                open_developer = ui.button("Run a method on this product…").clicked();
-            });
-            ui.separator();
+        });
+        egui::Grid::new("product_facts").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+            let mut fact = |name: &str, value: String| {
+                ui.label(RichText::new(name).weak());
+                ui.add(egui::Label::new(value).wrap());
+                ui.end_row();
+            };
+            fact("Vendor", product.vendor.clone());
+            fact("Version", product.version.clone().unwrap_or_else(|| "…".into()));
+            fact("Signature", format!("{} ({})", product.signature, product.sig_name));
+            let names: Vec<String> = product.categories.iter().map(|&c| self.catalog.category_name(c)).collect();
+            fact("Categories", names.join(", "));
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            refresh = ui.button("Refresh").clicked();
+            open_developer = ui.button("Run a method on this product…").clicked();
+        });
+        ui.separator();
 
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let methods = self.catalog.detail_methods(&product.categories);
-                let records = self.details.get(&signature);
-                for method in methods {
-                    let title = self.catalog.method(method).map(|m| m.friendly_name.clone()).unwrap_or_default();
-                    egui::CollapsingHeader::new(RichText::new(title).strong())
-                        .id_salt(("detail", method))
-                        .default_open(true)
-                        .show(ui, |ui| match records.and_then(|r| r.get(&method)) {
-                            Some(record) => show_record(ui, egui::Id::new(("detail", signature, method)), record),
-                            None => {
-                                ui.spinner();
-                            }
-                        });
-                }
-            });
+        egui::ScrollArea::vertical().id_salt("product_details").auto_shrink([false, false]).show(ui, |ui| {
+            let methods = self.catalog.detail_methods(&product.categories);
+            let records = self.details.get(&signature);
+            for method in methods {
+                let title = self.catalog.method(method).map(|m| m.friendly_name.clone()).unwrap_or_default();
+                egui::CollapsingHeader::new(RichText::new(title).strong())
+                    .id_salt(("detail", method))
+                    .default_open(true)
+                    .show(ui, |ui| match records.and_then(|r| r.get(&method)) {
+                        Some(record) => show_record(ui, egui::Id::new(("detail", signature, method)), record),
+                        None => {
+                            ui.spinner();
+                        }
+                    });
+            }
         });
 
         if close {
@@ -1243,6 +1786,20 @@ impl App {
         self.developer.confirmed = false;
         self.developer.error = None;
         self.developer.last = None;
+        self.developer.ticket = None;
+        self.developer.answered = None;
+        self.developer.running = false;
+    }
+
+    /// The method, product and parameters the Method reference page would send now.
+    fn reference_request(&self) -> (i64, Option<i64>, String) {
+        let method = self.developer.method;
+        let core = self.catalog.method(method).is_some_and(|m| m.group == Group::Core);
+        let params = match serde_json::from_str::<Value>(self.developer.params.trim()) {
+            Ok(value) => value.to_string(),
+            Err(_) => self.developer.params.trim().to_string(),
+        };
+        (method, if core { None } else { self.developer.signature }, params)
     }
 
     fn developer_view(&mut self, ctx: &egui::Context) {
@@ -1259,12 +1816,7 @@ impl App {
                         .methods
                         .iter()
                         .filter(|m| m.group == group)
-                        .filter(|m| {
-                            needle.is_empty()
-                                || m.friendly_name.to_lowercase().contains(&needle)
-                                || m.name.to_lowercase().contains(&needle)
-                                || m.id.to_string().contains(&needle)
-                        })
+                        .filter(|m| needle.is_empty() || m.friendly_name.to_lowercase().contains(&needle) || m.name.to_lowercase().contains(&needle) || m.id.to_string().contains(&needle))
                         .collect();
                     if methods.is_empty() {
                         continue;
@@ -1282,6 +1834,13 @@ impl App {
         });
         if let Some(id) = pick {
             self.select_method(id);
+        }
+        // A reply is shown only with the method, product and parameters it was sent for.
+        if self.developer.answered.as_ref().is_some_and(|answered| *answered != self.reference_request()) {
+            self.developer.answered = None;
+            self.developer.last = None;
+            self.developer.ticket = None;
+            self.developer.running = false;
         }
 
         let Some(method) = self.catalog.method(self.developer.method).cloned() else { return };
@@ -1336,12 +1895,7 @@ impl App {
 
                 ui.add_space(6.0);
                 ui.strong("Parameters (JSON object)");
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.developer.params)
-                        .code_editor()
-                        .desired_rows(4)
-                        .desired_width(f32::INFINITY),
-                );
+                ui.add(egui::TextEdit::multiline(&mut self.developer.params).code_editor().desired_rows(4).desired_width(f32::INFINITY));
 
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -1363,6 +1917,9 @@ impl App {
                     ui.horizontal(|ui| {
                         let colour = if record.call.ok() { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
                         ui.colored_label(colour, format!("Return code {}", record.call.code));
+                        if let (false, Some(name)) = (record.call.ok(), crate::codes::name(record.call.code as i64)) {
+                            ui.label(RichText::new(name).weak());
+                        }
                         ui.label(format!("{} ms", record.call.elapsed.as_millis()));
                         if copy_button(ui, "copy_detail", "Copy response", false) {
                             ui.ctx().copy_text(record.call.pretty_response());
@@ -1389,12 +1946,20 @@ impl App {
 
         if run {
             match serde_json::from_str::<Value>(self.developer.params.trim()) {
+                Ok(params) if crate::sdk::reserved_in(&params).is_some() => {
+                    let field = crate::sdk::reserved_in(&params).unwrap_or_default();
+                    self.developer.error = Some(format!("The parameters cannot set \"{field}\". Choose the method on the left and the product above."));
+                }
                 Ok(params) if params.is_object() => {
                     self.developer.error = None;
                     self.developer.running = true;
                     self.developer.confirmed = false;
-                    let signature = if method.group == Group::Core { None } else { self.developer.signature };
-                    self.invoke(Tag::Developer, method.id, signature, &params, true);
+                    self.developer.last = None;
+                    let (_, signature, _) = self.reference_request();
+                    self.developer.answered = Some(self.reference_request());
+                    let ticket = self.ticket();
+                    self.developer.ticket = Some(ticket);
+                    self.invoke(Tag::Reference(ticket), method.id, signature, &params, true);
                 }
                 Ok(_) => self.developer.error = Some("The parameters must be a JSON object, for example {}.".into()),
                 Err(error) => self.developer.error = Some(format!("The parameters are not valid JSON: {error}")),
@@ -1559,11 +2124,9 @@ impl App {
                             ui.label(&record.label);
                         });
                         row.col(|ui| {
-                            let signature = match record.tag {
-                                Tag::Version(s) | Tag::Detail(s, _) => s.to_string(),
-                                _ => String::new(),
-                            };
-                            ui.label(signature);
+                            // Read from the request that was sent, whatever page sent it.
+                            let signature = crate::sdk::signature_of(&record.call.request);
+                            ui.label(signature.map_or(String::new(), |s| s.to_string()));
                         });
                         row.col(|ui| {
                             let colour = if record.call.ok() { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
@@ -1677,13 +2240,19 @@ fn bold(text: &str, size: f32) -> RichText {
 /// Uses the platform's own interface font, with a bold face, when it can be found.
 fn install_fonts(ctx: &egui::Context) {
     let pairs: &[(&str, &str)] = if cfg!(windows) {
-        &[("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/seguisb.ttf"), ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf")]
+        &[
+            ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/seguisb.ttf"),
+            ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf"),
+        ]
     } else if cfg!(target_os = "macos") {
         &[("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf")]
     } else {
         &[
             ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-            ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+            (
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            ),
             ("/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"),
         ]
     };
@@ -1733,7 +2302,10 @@ fn install_style(ctx: &egui::Context) {
         style.spacing.button_padding = egui::vec2(12.0, 7.0);
         style.spacing.interact_size.y = 32.0;
         style.spacing.combo_height = 420.0;
-        use egui::{FontFamily::{Monospace, Proportional}, FontId, TextStyle};
+        use egui::{
+            FontFamily::{Monospace, Proportional},
+            FontId, TextStyle,
+        };
         style.text_styles.insert(TextStyle::Body, FontId::new(14.0, Proportional));
         style.text_styles.insert(TextStyle::Button, FontId::new(14.0, Proportional));
         style.text_styles.insert(TextStyle::Small, FontId::new(12.0, Proportional));
@@ -1744,14 +2316,26 @@ fn install_style(ctx: &egui::Context) {
 
 /// A white box with a thin border and rounded corners.
 fn card() -> egui::Frame {
-    egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(16, 12))
+    egui::Frame::new()
+        .fill(egui::Color32::WHITE)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(16, 12))
 }
 
 fn primary_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
     let fill = if enabled { PRIMARY } else { egui::Color32::from_rgb(0x9d, 0xbd, 0xf7) };
-    let button = egui::Button::new(bold(text, 15.0).color(egui::Color32::WHITE)).fill(fill).stroke(egui::Stroke::NONE).corner_radius(7.0).min_size(egui::vec2(0.0, 38.0));
+    let button = egui::Button::new(bold(text, 15.0).color(egui::Color32::WHITE))
+        .fill(fill)
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(7.0)
+        .min_size(egui::vec2(0.0, 38.0));
     let response = ui.add(button);
-    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response.on_hover_cursor(egui::CursorIcon::NotAllowed) }
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response.on_hover_cursor(egui::CursorIcon::NotAllowed)
+    }
 }
 
 /// A copy button that reads "Copied" in green for a moment after it is pressed, so the press
@@ -1763,7 +2347,10 @@ fn copy_button(ui: &mut egui::Ui, id: &str, label: &str, outlined: bool) -> bool
     let pressed_at: Option<f64> = ui.data(|d| d.get_temp(id));
     let recent = pressed_at.is_some_and(|at| now - at < SHOWN);
     let button = match (recent, outlined) {
-        (true, true) => egui::Button::new(bold("✔  Copied", 13.5).color(GREEN)).fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0_f32, GREEN)).corner_radius(6.0),
+        (true, true) => egui::Button::new(bold("✔  Copied", 13.5).color(GREEN))
+            .fill(egui::Color32::WHITE)
+            .stroke(egui::Stroke::new(1.0_f32, GREEN))
+            .corner_radius(6.0),
         (true, false) => egui::Button::new(RichText::new("✔  Copied").color(GREEN)),
         (false, true) => secondary(label),
         (false, false) => egui::Button::new(label),
@@ -1798,7 +2385,10 @@ fn open_path(path: &std::path::Path) {
 
 /// A white, outlined button.
 fn secondary(text: &str) -> egui::Button<'static> {
-    egui::Button::new(bold(text, 13.5).color(INK)).fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(6.0)
+    egui::Button::new(bold(text, 13.5).color(INK))
+        .fill(egui::Color32::WHITE)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(6.0)
 }
 
 fn dot(ui: &mut egui::Ui, colour: egui::Color32) {
@@ -1807,7 +2397,7 @@ fn dot(ui: &mut egui::Ui, colour: egui::Color32) {
 }
 
 /// One entry of the left-hand navigation.
-fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool) -> egui::Response {
+fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool, warning: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), egui::Sense::click());
     let painter = ui.painter();
     if selected {
@@ -1817,24 +2407,181 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool) -> egui:
     }
     let colour = if selected { BLUE } else { SLATE };
     painter.text(rect.left_center() + egui::vec2(26.0, 0.0), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(17.0), colour);
-    let font = if selected { egui::FontId::new(15.0, egui::FontFamily::Name("bold".into())) } else { egui::FontId::proportional(15.0) };
-    painter.text(rect.left_center() + egui::vec2(52.0, 0.0), egui::Align2::LEFT_CENTER, title, font, INK);
+    let font = if selected {
+        egui::FontId::new(15.0, egui::FontFamily::Name("bold".into()))
+    } else {
+        egui::FontId::proportional(15.0)
+    };
+    painter.text(rect.left_center() + egui::vec2(52.0, 0.0), egui::Align2::LEFT_CENTER, title, font, if warning { SLATE } else { INK });
+    if warning {
+        painter.text(rect.right_center() - egui::vec2(14.0, 0.0), egui::Align2::CENTER_CENTER, "⚠", egui::FontId::proportional(14.0), AMBER);
+    }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// One method under the open module on the left.
+/// One method under the open module on the left. A name too long for one line wraps onto a
+/// second, so it is always shown whole. The selected method is blue and bold with a bar at
+/// its left, which sets it apart from the selected module's filled row.
 fn method_item(ui: &mut egui::Ui, name: &str, selected: bool, faded: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), egui::Sense::click());
+    const INDENT: f32 = 36.0;
+    let font = if selected {
+        egui::FontId::new(13.0, egui::FontFamily::Name("bold".into()))
+    } else {
+        egui::FontId::proportional(13.0)
+    };
+    let colour = if selected {
+        BLUE
+    } else if faded {
+        MUTED
+    } else {
+        SLATE
+    };
+    let width = ui.available_width();
+    let galley = ui.painter().layout(name.to_string(), font, colour, (width - INDENT - 6.0).max(60.0));
+    let height = (galley.size().y + 10.0).max(26.0);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
     let painter = ui.painter().with_clip_rect(rect);
     if selected {
         painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(0xec, 0xf1, 0xf9));
+        let bar = egui::Rect::from_min_max(rect.left_top() + egui::vec2(22.0, 5.0), rect.left_bottom() + egui::vec2(25.0, -5.0));
+        painter.rect_filled(bar, 1.5, BLUE);
     } else if response.hovered() {
         painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(0xf1, 0xf4, 0xf9));
     }
-    let font = if selected { egui::FontId::new(13.0, egui::FontFamily::Name("bold".into())) } else { egui::FontId::proportional(13.0) };
-    let colour = if selected { BLUE } else if faded { MUTED } else { SLATE };
-    painter.text(rect.left_center() + egui::vec2(44.0, 0.0), egui::Align2::LEFT_CENTER, name, font, colour);
+    painter.galley(egui::pos2(rect.left() + INDENT, rect.center().y - galley.size().y / 2.0), galley, colour);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The search field of the product row.
+fn search_box(ui: &mut egui::Ui, text: &mut String) {
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("🔍").color(SLATE));
+                ui.add(egui::TextEdit::singleline(text).hint_text("Search products").frame(false).desired_width(f32::INFINITY));
+            });
+        });
+}
+
+/// A message on a line of its own, as wide as the space it is in, wrapping as needed.
+fn message_box(ui: &mut egui::Ui, text: &str, colour: egui::Color32, fill: egui::Color32) {
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(text).color(colour).size(13.5)).wrap());
+        });
+}
+
+/// The SDK library a module on the left is served by, where it is one that can be missing.
+/// (The SDK package keeps each in a folder of its own: diagnostics, wadriver, advancedbrowser,
+/// netscan.)
+fn module_library(module: &str) -> Option<&'static str> {
+    match module {
+        "DIAGNOSTIC" => Some("libwacollector"),
+        "WADRIVER" => Some("libwadriver"),
+        "PRIVACY" => Some("libwaadbrowser"),
+        "NETWORK SCAN" => Some("libwanetscan"),
+        _ => None,
+    }
+}
+
+/// Why a module's methods will not work, when the SDK reported its library as not loaded.
+fn module_problem(modules: &[crate::sdk::ModuleState], module: &str) -> Option<String> {
+    let library = module_library(module)?;
+    let state = modules.iter().find(|m| !m.loaded() && m.name.to_ascii_lowercase().starts_with(library))?;
+    Some(format!("{} is not available, so these methods will fail.\n{}", state.name, crate::codes::describe(state.code)))
+}
+
+/// The product to select for the list the search and category leave: the current one if it is
+/// still listed, else the one selected before the list emptied, else the first. None when
+/// the list is empty.
+fn resolve_selection(shown: &[i64], selected: Option<i64>, preferred: Option<i64>) -> Option<i64> {
+    let listed = |candidate: Option<i64>| candidate.filter(|s| shown.contains(s));
+    listed(selected).or_else(|| listed(preferred)).or_else(|| shown.first().copied())
+}
+
+/// Whether two request texts are the same request; how they are laid out does not count.
+fn same_request(a: &str, b: &str) -> bool {
+    match (serde_json::from_str::<Value>(a), serde_json::from_str::<Value>(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.trim() == b.trim(),
+    }
+}
+
+/// A JSON error with the line and column it was found at.
+fn json_error(error: &serde_json::Error) -> String {
+    let text = error.to_string();
+    // serde ends its message with " at line L column C"; say where first, in plain words.
+    let what = text.split(" at line ").next().unwrap_or(&text);
+    format!("JSON-In is not valid JSON at line {}, column {}: {what}.", error.line(), error.column())
+}
+
+/// Checks the text of JSON-In and returns the method it asks for.
+fn check_request(text: &str) -> Result<i64, String> {
+    let request = serde_json::from_str::<Value>(text.trim()).map_err(|error| json_error(&error))?;
+    request
+        .get("input")
+        .and_then(|input| input.get("method"))
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "JSON-In needs an \"input\" object with a numeric \"method\".".to_string())
+}
+
+/// Where a scan stands.
+#[derive(Debug, PartialEq)]
+enum ScanState {
+    Initializing,
+    Detecting,
+    ReadingVersions {
+        done: usize,
+        total: usize,
+    },
+    Complete,
+    /// Finished, but this many product versions could not be read.
+    CompleteWithErrors(usize),
+    Failed(String),
+    NotScanned,
+}
+
+struct ScanFacts {
+    /// The SDK is starting.
+    starting: bool,
+    /// Product detection is under way.
+    detecting: bool,
+    versions_left: usize,
+    versions_total: usize,
+    version_errors: usize,
+    error: Option<String>,
+    /// A scan has finished at some point, now or in an earlier run.
+    scanned: bool,
+}
+
+/// A scan is complete only when detection and every version lookup have come back.
+fn scan_state(facts: &ScanFacts) -> ScanState {
+    if facts.starting {
+        ScanState::Initializing
+    } else if facts.detecting {
+        ScanState::Detecting
+    } else if let Some(error) = &facts.error {
+        ScanState::Failed(error.clone())
+    } else if facts.versions_left > 0 {
+        ScanState::ReadingVersions {
+            done: facts.versions_total.saturating_sub(facts.versions_left),
+            total: facts.versions_total,
+        }
+    } else if facts.version_errors > 0 {
+        ScanState::CompleteWithErrors(facts.version_errors)
+    } else if facts.scanned {
+        ScanState::Complete
+    } else {
+        ScanState::NotScanned
+    }
 }
 
 /// "DEVICE INFO" as "Device info"; names with their own capitals are kept.
@@ -1875,16 +2622,20 @@ fn module_icon(name: &str) -> &'static str {
 
 /// A titled box with buttons on the right of its title and a body that fills the rest.
 fn panel(ui: &mut egui::Ui, title: &str, buttons: impl FnOnce(&mut egui::Ui), body: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(8.0).show(ui, |ui| {
-        egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(bold(title, 19.0).color(INK));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), buttons);
+    egui::Frame::new()
+        .fill(egui::Color32::WHITE)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(8.0)
+        .show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(bold(title, 19.0).color(INK));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), buttons);
+                });
             });
+            ui.add(egui::Separator::default().spacing(0.0));
+            body(ui);
         });
-        ui.add(egui::Separator::default().spacing(0.0));
-        body(ui);
-    });
 }
 
 /// JSON with line numbers and colours. Read-only when given a `&str`.
@@ -1895,21 +2646,36 @@ fn json_editor(ui: &mut egui::Ui, id: &str, text: &mut dyn egui::TextBuffer) {
             ui.spacing_mut().item_spacing.x = 0.0;
             let lines = text.as_str().split('\n').count().max(1);
             let numbers: String = (1..=lines).map(|n| format!("{n:>3}")).collect::<Vec<_>>().join("\n");
-            egui::Frame::new().fill(GUTTER).inner_margin(egui::Margin { left: 10, right: 12, top: 10, bottom: 10 }).show(ui, |ui| {
-                ui.set_min_height(ui.available_height());
-                ui.add(egui::Label::new(RichText::new(numbers).font(font.clone()).color(MUTED)).extend().selectable(false));
-            });
-            egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 10, top: 10, bottom: 10 }).show(ui, |ui| {
-                let mut layouter = |ui: &egui::Ui, text: &str, _wrap: f32| ui.fonts(|fonts| fonts.layout_job(json_job(text, font.clone())));
-                ui.add(
-                    egui::TextEdit::multiline(text)
-                        .frame(false)
-                        .margin(egui::Margin::ZERO)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(lines)
-                        .layouter(&mut layouter),
-                );
-            });
+            egui::Frame::new()
+                .fill(GUTTER)
+                .inner_margin(egui::Margin {
+                    left: 10,
+                    right: 12,
+                    top: 10,
+                    bottom: 10,
+                })
+                .show(ui, |ui| {
+                    ui.set_min_height(ui.available_height());
+                    ui.add(egui::Label::new(RichText::new(numbers).font(font.clone()).color(MUTED)).extend().selectable(false));
+                });
+            egui::Frame::new()
+                .inner_margin(egui::Margin {
+                    left: 12,
+                    right: 10,
+                    top: 10,
+                    bottom: 10,
+                })
+                .show(ui, |ui| {
+                    let mut layouter = |ui: &egui::Ui, text: &str, _wrap: f32| ui.fonts(|fonts| fonts.layout_job(json_job(text, font.clone())));
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .frame(false)
+                            .margin(egui::Margin::ZERO)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(lines)
+                            .layouter(&mut layouter),
+                    );
+                });
         });
     });
 }
@@ -1922,7 +2688,15 @@ fn json_job(text: &str, font: egui::FontId) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
     let mut push = |piece: &str, colour: egui::Color32| {
-        job.append(piece, 0.0, egui::TextFormat { font_id: font.clone(), color: colour, ..Default::default() });
+        job.append(
+            piece,
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color: colour,
+                ..Default::default()
+            },
+        );
     };
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -1971,7 +2745,17 @@ fn code_block(ui: &mut egui::Ui, text: &str) {
 /// A reply shown as a tree when it succeeded, and as the raw reply when it did not.
 fn show_record(ui: &mut egui::Ui, id: egui::Id, record: &Record) {
     if !record.call.ok() {
-        ui.colored_label(ui.visuals().error_fg_color, format!("Return code {}", record.call.code));
+        let code = record.call.code as i64;
+        // Not a fault: the SDK lists the product under a category whose method this
+        // product's signature does not implement.
+        if code == -12 {
+            ui.label(RichText::new("Not implemented by the SDK for this product (return code -12).").color(MUTED));
+            return;
+        }
+        ui.colored_label(ui.visuals().error_fg_color, format!("Return code {code}"));
+        if let Some(meaning) = crate::codes::meaning(code) {
+            ui.label(RichText::new(meaning).weak());
+        }
         let description = record.call.json().and_then(|v| {
             let error = v.get("error")?;
             error.get("description").or_else(|| error.get("message"))?.as_str().map(str::to_string)
@@ -2075,4 +2859,104 @@ fn add_param(params: &mut String, name: &str, kind: &str) {
         object.insert(name.to_string(), placeholder);
     }
     *params = serde_json::to_string_pretty(&Value::Object(object)).unwrap_or_else(|_| "{}".into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug 01: a search that matches nothing leaves no product selected.
+    #[test]
+    fn an_empty_list_selects_nothing() {
+        assert_eq!(resolve_selection(&[], Some(3039), Some(3039)), None);
+        assert_eq!(resolve_selection(&[], None, None), None);
+    }
+
+    #[test]
+    fn the_selection_follows_the_list() {
+        // Still listed: kept.
+        assert_eq!(resolve_selection(&[41, 3039, 4172], Some(3039), Some(3039)), Some(3039));
+        // Hidden by the search: the first match.
+        assert_eq!(resolve_selection(&[41, 4172], Some(3039), Some(3039)), Some(41));
+        // The search is cleared after matching nothing: the product from before comes back.
+        assert_eq!(resolve_selection(&[41, 3039, 4172], None, Some(3039)), Some(3039));
+        // Nothing to go back to: the first.
+        assert_eq!(resolve_selection(&[41, 4172], None, Some(3039)), Some(41));
+        assert_eq!(resolve_selection(&[41, 4172], None, None), Some(41));
+    }
+
+    // Bug 02: a reply is shown only with the request it answers.
+    #[test]
+    fn requests_are_compared_by_content() {
+        let sent = "{\"input\":{\"method\":100,\"signature\":3624}}";
+        assert!(same_request(sent, "{\n  \"input\": {\n    \"method\": 100,\n    \"signature\": 3624\n  }\n}"));
+        assert!(!same_request(sent, "{\"input\":{\"method\":100,\"signature\":4121}}"));
+        assert!(!same_request(sent, "{\"input\":{\"method\":30002}}"));
+        // Text that is not JSON yet is another request.
+        assert!(!same_request(sent, "{\"input\":{\"method\":100,\"signature\":3624}"));
+        assert!(same_request(" {oops ", "{oops"));
+    }
+
+    // Bug 05: the error says where, and goes when the text is put right.
+    #[test]
+    fn json_errors_give_line_and_column() {
+        let error = check_request("{\n  \"input\": {\n    \"method\": 1\n  }\n").unwrap_err();
+        assert!(error.contains("line 5, column 0") || error.contains("line 4, column 3"), "{error}");
+        assert!(error.starts_with("JSON-In is not valid JSON at line "), "{error}");
+        let error = check_request("{\n  \"input\": {\n    \"method\": 1,,\n  }\n}").unwrap_err();
+        assert!(error.contains("line 3, column 17"), "{error}");
+        assert_eq!(check_request("{\"input\":{\"method\":1}}"), Ok(1));
+        assert!(check_request("{\"input\":{}}").unwrap_err().contains("numeric \"method\""));
+        assert!(check_request("[]").unwrap_err().contains("numeric \"method\""));
+    }
+
+    // Bug 09: complete only when everything has come back.
+    #[test]
+    fn a_scan_is_complete_only_when_versions_are_read() {
+        let facts = |starting, detecting, left, errors, error: Option<&str>| ScanFacts {
+            starting,
+            detecting,
+            versions_left: left,
+            versions_total: 91,
+            version_errors: errors,
+            error: error.map(str::to_string),
+            scanned: true,
+        };
+        assert_eq!(scan_state(&facts(true, false, 0, 0, None)), ScanState::Initializing);
+        assert_eq!(scan_state(&facts(false, true, 0, 0, None)), ScanState::Detecting);
+        assert_eq!(scan_state(&facts(false, false, 64, 0, None)), ScanState::ReadingVersions { done: 27, total: 91 });
+        assert_eq!(scan_state(&facts(false, false, 1, 3, None)), ScanState::ReadingVersions { done: 90, total: 91 });
+        assert_eq!(scan_state(&facts(false, false, 0, 0, None)), ScanState::Complete);
+        assert_eq!(scan_state(&facts(false, false, 0, 3, None)), ScanState::CompleteWithErrors(3));
+        assert_eq!(
+            scan_state(&facts(false, false, 0, 0, Some("Detection failed with code -5."))),
+            ScanState::Failed("Detection failed with code -5.".into())
+        );
+        let never = ScanFacts {
+            scanned: false,
+            ..facts(false, false, 0, 0, None)
+        };
+        assert_eq!(scan_state(&never), ScanState::NotScanned);
+    }
+
+    // SDK setup: a module that did not load is flagged on the module it serves.
+    #[test]
+    fn unavailable_modules_are_flagged() {
+        let modules = [
+            crate::sdk::ModuleState {
+                name: "libwaapi.dll".into(),
+                version: Some("4.3.7137.0".into()),
+                code: 0,
+            },
+            crate::sdk::ModuleState {
+                name: "libwanetscan.dll".into(),
+                version: None,
+                code: -9,
+            },
+        ];
+        let problem = module_problem(&modules, "NETWORK SCAN").expect("flagged");
+        assert!(problem.contains("libwanetscan.dll") && problem.contains("WAAPI_ERROR_COMPONENT_NOT_DEPLOYED"), "{problem}");
+        assert_eq!(module_problem(&modules, "COMPLIANCE"), None);
+        assert_eq!(module_problem(&modules, "WADRIVER"), None);
+    }
 }

@@ -129,22 +129,18 @@ fn group_of(id: i64) -> Group {
 
 /// Methods known to act on the endpoint as a whole; the documentation's data adds to these.
 const NO_SIGNATURE: &[i64] = &[
-    1, 111, 1024, 1032, 1035, 29001, 29002, 29003, 29004, 29005, 29006, 29010, 29011, 29012, 29013, 29014,
-    29015, 29017, 29018, 29019, 29020, 29021, 29022, 29023, 30001, 30002, 30003, 30004, 30005, 30006, 30007,
-    30008, 30009, 30010, 30011, 30012, 30013, 40002, 40003, 50200, 50300, 50301, 50302, 50304, 50305, 50306,
-    50506, 50507, 50509, 50520, 50550, 50701, 50703, 50900, 50901, 50902, 50903, 50904, 60001, 60002, 60003,
-    60004, 60005, 80001, 80003, 80004, 80005, 80006, 80007, 80008, 80009, 80010, 80011, 80012, 80014, 97770,
-    97771, 97772, 97773, 100001, 120001, 120002, 120003, 120004, 120005, 120010, 120011, 120012, 120013,
+    1, 111, 1024, 1032, 1035, 29001, 29002, 29003, 29004, 29005, 29006, 29010, 29011, 29012, 29013, 29014, 29015, 29017, 29018, 29019, 29020, 29021, 29022, 29023, 30001, 30002, 30003, 30004, 30005,
+    30006, 30007, 30008, 30009, 30010, 30011, 30012, 30013, 40002, 40003, 50200, 50300, 50301, 50302, 50304, 50305, 50306, 50506, 50507, 50509, 50520, 50550, 50701, 50703, 50900, 50901, 50902, 50903,
+    50904, 60001, 60002, 60003, 60004, 60005, 80001, 80003, 80004, 80005, 80006, 80007, 80008, 80009, 80010, 80011, 80012, 80014, 97770, 97771, 97772, 97773, 100001, 120001, 120002, 120003, 120004,
+    120005, 120010, 120011, 120012, 120013,
 ];
 
 /// Methods that change the endpoint (start, stop, uninstall, update, delete, download...).
 /// The UI asks for confirmation before running one.
 const CHANGES_SYSTEM: &[i64] = &[
-    3, 102, 103, 107, 1003, 1005, 1006, 1014, 1015, 1016, 1019, 1021, 1025, 1027, 1028, 1029, 1033, 29001,
-    29003, 29004, 29006, 29013, 29014, 29015, 29017, 29018, 29021, 29022, 30008, 30012, 40000, 40001, 40002,
-    40003, 50200, 50300, 50301, 50305, 50903, 60001, 60002, 60003, 70002, 70003, 70004, 70005, 70006, 70007,
-    70008, 70009, 80001, 80002, 80003, 80004, 80006, 80011, 80012, 80013, 80014, 97771, 120001, 120002, 120003,
-    120005, 120010, 120011, 120013,
+    3, 102, 103, 107, 1003, 1005, 1006, 1014, 1015, 1016, 1019, 1021, 1025, 1027, 1028, 1029, 1033, 29001, 29003, 29004, 29006, 29013, 29014, 29015, 29017, 29018, 29021, 29022, 30008, 30012, 40000,
+    40001, 40002, 40003, 50200, 50300, 50301, 50305, 50903, 60001, 60002, 60003, 70002, 70003, 70004, 70005, 70006, 70007, 70008, 70009, 80001, 80002, 80003, 80004, 80006, 80011, 80012, 80013, 80014,
+    97771, 120001, 120002, 120003, 120005, 120010, 120011, 120013,
 ];
 
 /// Read-only state methods run automatically when a product is selected.
@@ -166,15 +162,19 @@ impl Catalog {
             method.group = group_of(method.id);
         }
         methods.extend(extra);
-        let categories: Vec<Category> =
-            serde_json::from_str(include_str!("../assets/categories.json")).expect("embedded category definitions");
-        let mut modules: Vec<Module> =
-            serde_json::from_str(include_str!("../assets/modules.json")).expect("embedded module definitions");
+        let categories: Vec<Category> = serde_json::from_str(include_str!("../assets/categories.json")).expect("embedded category definitions");
+        let mut modules: Vec<Module> = serde_json::from_str(include_str!("../assets/modules.json")).expect("embedded module definitions");
         // Listed alphabetically on the left.
         for module in &mut modules {
             module.methods.sort_by_key(|m| m.name.to_lowercase());
         }
-        let mut catalog = Self { categories, methods, modules, no_signature: NO_SIGNATURE.iter().copied().collect(), from_docs: false };
+        let mut catalog = Self {
+            categories,
+            methods,
+            modules,
+            no_signature: NO_SIGNATURE.iter().copied().collect(),
+            from_docs: false,
+        };
         // The last copy of the website's method list, when there is one.
         if let Some(methods) = docs::saved() {
             catalog.apply_docs(methods);
@@ -200,10 +200,18 @@ impl Catalog {
                 });
                 if !listed {
                     let name = home(doc.id);
-                    let entry = ModuleMethod { id: doc.id, name: doc.friendly_name.clone(), operation: None, deprecated: doc.deprecated };
+                    let entry = ModuleMethod {
+                        id: doc.id,
+                        name: doc.friendly_name.clone(),
+                        operation: None,
+                        deprecated: doc.deprecated,
+                    };
                     match self.modules.iter_mut().find(|m| m.name == name) {
                         Some(module) => module.methods.push(entry),
-                        None => self.modules.push(Module { name: name.to_string(), methods: vec![entry] }),
+                        None => self.modules.push(Module {
+                            name: name.to_string(),
+                            methods: vec![entry],
+                        }),
                     }
                 }
             }
@@ -237,9 +245,7 @@ impl Catalog {
         if let Ok(id) = text.parse::<i64>() {
             return self.method(id);
         }
-        self.methods
-            .iter()
-            .find(|m| m.name.eq_ignore_ascii_case(text) || m.friendly_name.eq_ignore_ascii_case(text))
+        self.methods.iter().find(|m| m.name.eq_ignore_ascii_case(text) || m.friendly_name.eq_ignore_ascii_case(text))
     }
 
     pub fn method_label(&self, id: i64) -> String {
@@ -250,11 +256,7 @@ impl Catalog {
     }
 
     pub fn category_name(&self, id: i64) -> String {
-        self.categories
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.friendly_name.clone())
-            .unwrap_or_else(|| format!("Category {id}"))
+        self.categories.iter().find(|c| c.id == id).map(|c| c.friendly_name.clone()).unwrap_or_else(|| format!("Category {id}"))
     }
 
     /// Whether the method is called for a product (true) or for the endpoint as a whole.

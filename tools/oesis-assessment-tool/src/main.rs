@@ -8,6 +8,7 @@ mod app;
 mod cache;
 mod catalog;
 mod cli;
+mod codes;
 mod docs;
 mod engine;
 mod model;
@@ -25,34 +26,51 @@ fn main() {
     // The tool needs administrator rights unless told otherwise (for testing without them).
     let bypass = args.iter().any(|a| a == NO_ELEVATE) || std::env::var_os("OESIS_NO_ELEVATE").is_some_and(|v| v == "1");
     args.retain(|a| a != NO_ELEVATE);
-    if !elevated() {
+    // The command line is checked first: a mistake is reported at once, before the
+    // administrator prompt and before the SDK is started.
+    let command = match args.first().map(String::as_str) {
+        None => Command::Window(Box::default()),
+        Some("gui") => {
+            attach_console();
+            Command::Window(Box::new(cli::gui_options(&args[1..]).unwrap_or_else(|message| usage_error(&message))))
+        }
+        Some(_) => {
+            attach_console();
+            match cli::plan(&args, &catalog::Catalog::load()) {
+                Ok(invocation) => Command::Line { uses_sdk: invocation.uses_sdk() },
+                Err(message) => usage_error(&message),
+            }
+        }
+    };
+    // Listing methods or printing the help does not touch the SDK, so it needs no rights.
+    let needs_rights = !matches!(command, Command::Line { uses_sdk: false });
+    if needs_rights && !elevated() {
         if bypass {
             LIMITED.store(true, std::sync::atomic::Ordering::Relaxed);
         } else {
             request_elevation(&args);
         }
     }
-    let startup = match args.first().map(String::as_str) {
-        None => app::Startup::default(),
-        Some("gui") => {
-            attach_console();
-            match cli::gui_options(&args[1..]) {
-                Ok(startup) => startup,
-                Err(message) => {
-                    eprintln!("{message}");
-                    std::process::exit(2);
-                }
-            }
-        }
-        Some(_) => {
-            attach_console();
-            std::process::exit(cli::run(&args));
-        }
+    let startup = match command {
+        Command::Window(startup) => *startup,
+        Command::Line { .. } => std::process::exit(cli::run(&args)),
     };
     if let Err(error) = app::run(startup) {
         eprintln!("{error}");
         std::process::exit(1);
     }
+}
+
+/// What the arguments ask for.
+enum Command {
+    Window(Box<app::Startup>),
+    Line { uses_sdk: bool },
+}
+
+/// Reports a command line that was not understood and ends with exit code 2.
+fn usage_error(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(2);
 }
 
 /// A Windows GUI program has no console of its own; borrow the one it was started from so the
@@ -166,7 +184,14 @@ fn request_elevation(args: &[String]) -> ! {
     }
     const MB_ICONWARNING: u32 = 0x30;
     let text = "This tool needs administrator rights, and they were not given.\n\nStart it again and approve the Windows prompt.";
-    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text.as_ref()).as_ptr(), wide("OESIS Endpoint Assessment Tool".as_ref()).as_ptr(), MB_ICONWARNING) };
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            wide(text.as_ref()).as_ptr(),
+            wide("OESIS Endpoint Assessment Tool".as_ref()).as_ptr(),
+            MB_ICONWARNING,
+        )
+    };
     std::process::exit(1);
 }
 

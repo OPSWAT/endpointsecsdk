@@ -133,3 +133,26 @@ need those rights fail with the SDK's access error.
 Use the command-line mode from a terminal that is already elevated: started from an ordinary
 terminal, the elevated copy is a separate process and its output does not come back to that
 terminal.
+
+## Command-line checks and exit codes
+
+The command line is checked in full before the SDK is looked for or started, so a mistake is
+reported at once. Each command accepts only its own options; an unknown option, an extra value,
+a missing value or a value of the wrong kind ends with exit code 2 and the command's usage.
+
+- `invoke`: `--params` must be a JSON object and cannot contain `method` or `signature`; name
+  the method after `invoke` and the product with `--signature`.
+- `--sdk-dir` and `--license-dir` (and `OESIS_SDK_DIR` / `OESIS_LICENSE_DIR`) are used as given.
+  If the SDK or the licence is not in that folder the tool stops with an error; it does not
+  fall back to another folder. The SDK folder in use is printed on the error stream.
+- Exit codes: 0 success, 1 the SDK could not be found or started, or it returned an error,
+  2 the command line was not understood.
+- `sdk-info` prints the setup reply and then says whether setup was complete. Modules the SDK
+  could not load are named with the documented meaning of their code; the same list is in the
+  window under "SDK modules".
+
+## Tests
+
+`cargo test` runs the unit tests (command-line checks, SDK folder choice, request building,
+product selection, request and reply matching, JSON errors, scan states, module status). They
+need no SDK. `cargo fmt` uses the width in `rustfmt.toml`.

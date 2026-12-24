@@ -10,12 +10,18 @@ use crate::sdk::{Call, Sdk, SdkLocation};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tag {
     Setup,
-    Detect,
-    Version(i64),
+    /// Product detection, with the number of the scan it belongs to.
+    Detect(u32),
+    /// The version of one product (its signature), with the number of the scan it belongs to.
+    Version(i64, u32),
     Detail(i64, i64),
     Device(i64),
     License,
-    Developer,
+    /// A request run from the API console. The number tells replies apart, so a late reply
+    /// to an earlier request is not shown as the answer to a newer one.
+    Console(u64),
+    /// A request run from the Method reference page, numbered the same way.
+    Reference(u64),
     /// A data file loaded because the next call needs it.
     Database,
 }
@@ -92,7 +98,12 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
                     Ok((opened, call)) => {
                         let location = opened.location.clone();
                         sdk = Some(opened);
-                        let _ = outbox.send(Event::Call(Record { tag: Tag::Setup, label: "wa_api_setup".into(), call, memory: memory_now() }));
+                        let _ = outbox.send(Event::Call(Record {
+                            tag: Tag::Setup,
+                            label: "wa_api_setup".into(),
+                            call,
+                            memory: memory_now(),
+                        }));
                         Event::Setup(Ok(location))
                     }
                     Err(message) => Event::Setup(Err(message)),
@@ -102,10 +113,20 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
                 Some(sdk) => {
                     // Vulnerability and patch methods need their data file loaded first.
                     for (label, call) in sdk.prepare(&json) {
-                        let _ = outbox.send(Event::Call(Record { tag: Tag::Database, label, call, memory: memory_now() }));
+                        let _ = outbox.send(Event::Call(Record {
+                            tag: Tag::Database,
+                            label,
+                            call,
+                            memory: memory_now(),
+                        }));
                     }
                     let call = sdk.invoke(&json);
-                    Event::Call(Record { tag, label, call, memory: memory_now() })
+                    Event::Call(Record {
+                        tag,
+                        label,
+                        call,
+                        memory: memory_now(),
+                    })
                 }
                 None => continue,
             },

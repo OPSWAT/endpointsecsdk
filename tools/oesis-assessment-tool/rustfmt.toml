@@ -1,0 +1,2 @@
+# The code is written with long lines; this keeps `cargo fmt` from rewrapping all of it.
+max_width = 200
