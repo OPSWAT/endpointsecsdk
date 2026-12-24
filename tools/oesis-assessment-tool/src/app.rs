@@ -1403,7 +1403,11 @@ impl App {
                     None => "No product".to_string(),
                 };
                 let colour = if shown.is_empty() { MUTED } else { INK };
-                egui::ComboBox::from_id_salt("product")
+                // The list remembers the height it last opened at and does not grow past it, so a
+                // list once opened on two products stayed two rows tall. A list of another
+                // length is given a fresh start, and opens as tall as it needs (up to its limit).
+                let product_list = ("product", shown.len());
+                egui::ComboBox::from_id_salt(product_list)
                     .selected_text(RichText::new(current).size(14.5).color(colour))
                     .width(product_width)
                     .height(420.0)
@@ -1427,7 +1431,7 @@ impl App {
                 } else {
                     self.catalog.category_name(self.category_filter)
                 };
-                egui::ComboBox::from_id_salt("category")
+                egui::ComboBox::from_id_salt(("category", self.products.len()))
                     .selected_text(RichText::new(current).size(14.5))
                     .width(category_width)
                     .height(420.0)
