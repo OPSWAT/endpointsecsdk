@@ -7,7 +7,10 @@ authors = ["Chris Seiler — OPSWAT OEM Field CTO"]
 license = "MIT"
 
 [dependencies]
-eframe = "0.31"
+# glow (OpenGL) is the usual renderer; wgpu (DirectX, Metal, Vulkan) is used where OpenGL is too old.
+eframe = { version = "0.31", features = ["wgpu"] }
+# eframe builds wgpu without DirectX or Metal; they are what the fallback is for.
+wgpu = { version = "24", default-features = false, features = ["dx12", "metal"] }
 egui_extras = { version = "0.31", features = ["image", "svg"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

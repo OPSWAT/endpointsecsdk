@@ -93,7 +93,10 @@ pub struct Startup {
     pub rescans: u32,
 }
 
-pub fn run(startup: Startup) -> Result<(), String> {
+/// Opens the window. `direct` draws through the system's own graphics interface (DirectX,
+/// Metal, Vulkan) in place of OpenGL, for machines whose OpenGL is too old: a virtual machine
+/// with a basic display adapter offers only OpenGL 1.1.
+pub fn run(startup: Startup, direct: bool) -> Result<(), String> {
     let view = match startup.view.as_deref().map(str::to_ascii_lowercase).as_deref() {
         None | Some("home") | Some("products") => View::Home,
         Some("developer") => View::Developer,
@@ -107,10 +110,49 @@ pub fn run(startup: Startup) -> Result<(), String> {
     let size = startup.size.unwrap_or((1240.0, 780.0));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_min_inner_size([MIN_SIZE.0, MIN_SIZE.1]),
+        renderer: if direct { eframe::Renderer::Wgpu } else { eframe::Renderer::Glow },
+        wgpu_options: direct_options(),
         ..Default::default()
     };
     let mut startup = Some(startup);
     eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, startup.take().unwrap_or_default()))))).map_err(|e| e.to_string())
+}
+
+/// How the window is drawn without OpenGL. Any adapter that can show the window will do, a
+/// real graphics card first and the system's software renderer otherwise: on a virtual
+/// machine the software renderer is the only one there is.
+fn direct_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
+    let choose = |adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>| {
+        let usable = |adapter: &&wgpu::Adapter| surface.is_none_or(|surface| adapter.is_surface_supported(surface));
+        let real = |adapter: &&wgpu::Adapter| matches!(adapter.get_info().device_type, wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::IntegratedGpu);
+        // OESIS_RENDERER=software passes over the graphics card, to try the software renderer.
+        let software_only = std::env::var_os("OESIS_RENDERER").is_some_and(|v| v == "software");
+        let chosen = adapters
+            .iter()
+            .filter(usable)
+            .find(|a| real(a) && !software_only)
+            .or_else(|| adapters.iter().filter(usable).find(|a| !real(a)))
+            .or_else(|| adapters.iter().find(usable));
+        // Said on the error stream, where a start from a terminal shows it.
+        for adapter in adapters {
+            let info = adapter.get_info();
+            let mark = if chosen.is_some_and(|c| c.get_info() == info) { "using" } else { "found" };
+            eprintln!("Graphics adapter {mark}: {} ({:?}, {:?})", info.name, info.backend, info.device_type);
+        }
+        chosen.cloned().ok_or_else(|| "no graphics adapter can show the window".to_string())
+    };
+    let mut setup = WgpuSetupCreateNew {
+        native_adapter_selector: Some(std::sync::Arc::new(choose)),
+        ..Default::default()
+    };
+    // Not OpenGL again: this path is taken because OpenGL could not be used.
+    // (WGPU_BACKEND, for example dx12 or vulkan, narrows the choice further.)
+    setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12 | wgpu::Backends::METAL | wgpu::Backends::VULKAN);
+    eframe::egui_wgpu::WgpuConfiguration {
+        wgpu_setup: WgpuSetup::CreateNew(setup),
+        ..Default::default()
+    }
 }
 
 /// The smallest window the layout is made for.

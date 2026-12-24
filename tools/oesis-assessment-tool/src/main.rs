@@ -55,11 +55,59 @@ fn main() {
         Command::Window(startup) => *startup,
         Command::Line { .. } => std::process::exit(cli::run(&args)),
     };
-    if let Err(error) = app::run(startup) {
-        eprintln!("{error}");
-        std::process::exit(1);
+    // The window is drawn with OpenGL. Where that cannot start (OpenGL older than 2.0, as on a
+    // virtual machine with a basic display adapter) the tool starts itself again drawing
+    // through DirectX, Metal or Vulkan instead. The variable can also be set by hand.
+    let direct = std::env::var_os(RENDERER).is_some_and(|v| v == "wgpu" || v == "software");
+    if direct {
+        // A graphics fault here ends the program; say so in a message, not by vanishing.
+        std::panic::set_hook(Box::new(|panic| {
+            eprintln!("{panic}");
+            let text = panic
+                .payload()
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.payload().downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_default();
+            window_failed(&text);
+            std::process::exit(1);
+        }));
     }
+    let Err(error) = app::run(startup, direct) else { return };
+    if !direct {
+        if let Ok(program) = std::env::current_exe() {
+            // Already elevated or told not to be, so the new copy does not ask again.
+            if std::process::Command::new(program).args(std::env::args().skip(1)).env(RENDERER, "wgpu").spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    eprintln!("{error}");
+    window_failed(&error);
+    std::process::exit(1);
 }
+
+/// Chooses how the window is drawn: "wgpu" for DirectX, Metal or Vulkan in place of OpenGL,
+/// "software" for the same on the system's software renderer.
+const RENDERER: &str = "OESIS_RENDERER";
+
+/// Says why the window did not open. Without this the tool would just vanish, because a
+/// windowed program has no console to print to.
+#[cfg(windows)]
+fn window_failed(error: &str) {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(window: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    let wide = |text: &str| -> Vec<u16> { std::ffi::OsStr::new(text).encode_wide().chain(Some(0)).collect() };
+    let text = format!("The window could not be opened on this machine's graphics.\n\n{error}\n\nThe command line still works: oesis-assessment-tool --help");
+    const MB_ICONWARNING: u32 = 0x30;
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("OESIS Endpoint Assessment Tool").as_ptr(), MB_ICONWARNING) };
+}
+
+#[cfg(not(windows))]
+fn window_failed(_error: &str) {}
 
 /// What the arguments ask for.
 enum Command {
