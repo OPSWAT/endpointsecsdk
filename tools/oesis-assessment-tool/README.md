@@ -47,6 +47,26 @@ The original's dedicated screens for removal, manageability, advanced browser, p
 connection multi-scanning, the collector and self-certification reports, proxy and MetaDefender
 key settings, and the bundled support chart. Their SDK methods can be run from the console.
 
+## Download and run (Windows x64)
+
+[`bin/oesis-assessment-tool.exe`](bin/oesis-assessment-tool.exe) is ready to run; there is nothing
+to install. It holds only the tool. The OESIS SDK and a licence are not in this repository. Put
+them next to the program:
+
+```
+oesis-assessment-tool.exe
+sdk\        the SDK client files (libwaapi.dll and the files that come with it)
+license\    license.cfg and pass_key.txt, and download_token.txt if you have one
+```
+
+With `download_token.txt` in `license`, `sdk` can be left out: the first screen offers
+**Download the SDK**. For an evaluation licence or a download token, contact `oem@opswat.com`.
+
+In a clone of this repository the program can be run where it is. It uses `eval-license/` and the
+SDK fetched by the [SDK downloader](../../sdk-downloader/README.md).
+
+The program is not signed, so Windows SmartScreen may warn the first time a downloaded copy runs.
+
 ## Build
 
 ```
@@ -56,6 +76,9 @@ cargo build --release
 The result is `target/release/oesis-assessment-tool` (`.exe` on Windows). On Linux, eframe needs
 the usual windowing development packages (for example `libxkbcommon-dev` and `libwayland-dev` or
 the X11 equivalents).
+
+`publish.ps1` builds the copy in `bin`. That copy needs no Visual C++ runtime and holds no file
+paths from the machine it was built on. Run it and check in the result when the tool changes.
 
 ## SDK and licence
 
@@ -69,8 +92,7 @@ The tool looks for the SDK client files and the licence in this order:
 
 The licence folder must hold `license.cfg` and `pass_key.txt`.
 
-Many SDK methods need Administrator or root. The tool does not elevate itself; start it elevated
-when you need those methods.
+Many SDK methods need Administrator or root; see [Administrator rights](#administrator-rights).
 
 ## Command line
 
@@ -156,3 +178,7 @@ a missing value or a value of the wrong kind ends with exit code 2 and the comma
 `cargo test` runs the unit tests (command-line checks, SDK folder choice, request building,
 product selection, request and reply matching, JSON errors, scan states, module status). They
 need no SDK. `cargo fmt` uses the width in `rustfmt.toml`.
+
+`tests/ui_test.ps1` (Windows) clicks through the real window with UI Automation and checks each
+press on the screen and in the request log. It needs the SDK, a licence and a signed-in desktop,
+and takes about 70 seconds. It sends only read-only requests.

@@ -96,11 +96,11 @@ try {
     }
   }
   $combos = @(Get-Controls | Where-Object Type -eq 'ComboBox' | Sort-Object { $_.R.Left })
-  Press $combos[1]; $cats = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[1].R.Left - 5) -and $_.R.Right -le ($combos[1].R.Right + 30) -and $_.R.Top -gt $combos[1].R.Bottom }); Save-Shot 'ui-categories'
+  Press $combos[1]; $cats = @(Wait-For { $found = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[1].R.Left - 5) -and $_.R.Right -le ($combos[1].R.Right + 30) -and $_.R.Top -gt $combos[1].R.Bottom }); if ($found.Count -ge 4) { $found } } 5); Save-Shot 'ui-categories'
   Test-That 'category list opens' ($cats.Count -ge 4) (($cats.Name | Select-Object -First 6) -join ', ')
   $first = $cats | Where-Object Name -match 'Browser' | Select-Object -First 1
   if ($first) { Press $first; Press @(Get-Controls | Where-Object Type -eq 'ComboBox' | Sort-Object { $_.R.Left })[0]; $some=@(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[0].R.Left - 5) -and $_.Name -match '\(\d+\)' }); Test-That 'category narrows the product list' ($some.Count -gt 0 -and $some.Count -lt $rows.Count) "$($some.Count) of $($rows.Count)"; Save-Shot 'ui-browsers'; if ($some) { Press $some[0] } }
-  Send-Text 0 'zzzz'; Test-That 'typing in search works' ((Edit-Text 0) -eq 'zzzz') (Edit-Text 0)
+  Send-Text 0 'zzzz'; [void](Wait-For { (Edit-Text 0) -eq 'zzzz' } 4); Test-That 'typing in search works' ((Edit-Text 0) -eq 'zzzz') (Edit-Text 0)
   Test-That 'Run is off when nothing matches' (-not (Find-Control Button '*Run request').On); Save-Shot 'ui-search'
   $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request'); Start-Sleep 1
   Test-That 'log: pressing Run while off sends nothing' (@(Get-Calls).Count -eq $sent)

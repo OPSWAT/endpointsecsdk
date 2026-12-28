@@ -1,1 +1,6 @@
 target/
+
+# bin holds the published program only. This repository is public: an SDK, licence or
+# download token put next to the program must never be checked in.
+/bin/*
+!/bin/oesis-assessment-tool.exe
