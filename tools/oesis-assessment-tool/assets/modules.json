@@ -1,0 +1,587 @@
+[
+ {
+  "name": "OESIS Framework CORE",
+  "methods": [
+   {
+    "id": 0,
+    "name": "DetectProducts"
+   },
+   {
+    "id": 1,
+    "name": "GetOSInfo"
+   },
+   {
+    "id": 6,
+    "name": "GetActiveUserInfo"
+   },
+   {
+    "id": 109,
+    "name": "GetProductInfo"
+   },
+   {
+    "id": 100,
+    "name": "GetVersion"
+   },
+   {
+    "id": 101,
+    "name": "GetRunningState"
+   },
+   {
+    "id": 102,
+    "name": "Run"
+   },
+   {
+    "id": 103,
+    "name": "TerminateProcesses"
+   },
+   {
+    "id": 104,
+    "name": "GetInstallationDirectories"
+   },
+   {
+    "id": 105,
+    "name": "GetComponents"
+   },
+   {
+    "id": 108,
+    "name": "IsAuthentic"
+   },
+   {
+    "id": 106,
+    "name": "GetUninstallString"
+   },
+   {
+    "id": 107,
+    "name": "ManageLabels"
+   },
+   {
+    "id": 100001,
+    "name": "DiscoverProducts"
+   },
+   {
+    "id": 2,
+    "name": "GetLicenseInfo"
+   },
+   {
+    "id": 3,
+    "name": "UpdateLicenseInfo"
+   },
+   {
+    "id": 4,
+    "name": "GetDeviceIdentity"
+   },
+   {
+    "id": 5,
+    "name": "QueryAsyncResults"
+   },
+   {
+    "id": 7,
+    "name": "GetWscAvProducts"
+   },
+   {
+    "id": 110,
+    "name": "GetUninstallHive"
+   },
+   {
+    "id": 1032,
+    "name": "FetchRemoteData"
+   },
+   {
+    "id": 1024,
+    "name": "CancelAsyncRequest"
+   }
+  ]
+ },
+ {
+  "name": "COMPLIANCE",
+  "methods": [
+   {
+    "id": 1005,
+    "name": "EnableRTP"
+   },
+   {
+    "id": 1001,
+    "name": "GetDefinitionState"
+   },
+   {
+    "id": 1002,
+    "name": "GetThreats"
+   },
+   {
+    "id": 1003,
+    "name": "UpdateDefinitions"
+   },
+   {
+    "id": 1004,
+    "name": "GetLastScanTime"
+   },
+   {
+    "id": 1006,
+    "name": "Scan"
+   },
+   {
+    "id": 1022,
+    "name": "GetScanState"
+   },
+   {
+    "id": 1007,
+    "name": "GetFirewallState"
+   },
+   {
+    "id": 1015,
+    "name": "SetFirewallState"
+   },
+   {
+    "id": 1008,
+    "name": "GetBackupState"
+   },
+   {
+    "id": 1009,
+    "name": "GetEncryptionState"
+   },
+   {
+    "id": 1010,
+    "name": "GetAntiphishingState"
+   },
+   {
+    "id": 1011,
+    "name": "IsDefaultBrowser"
+   },
+   {
+    "id": 1012,
+    "name": "GetAgentState"
+   },
+   {
+    "id": 1013,
+    "name": "GetMissingPatches"
+   },
+   {
+    "id": 1014,
+    "name": "InstallMissingPatches"
+   },
+   {
+    "id": 1016,
+    "name": "DownloadMissingPatches"
+   },
+   {
+    "id": 1023,
+    "name": "GetInstalledPatches"
+   },
+   {
+    "id": 1017,
+    "name": "GetAvailableVMs"
+   },
+   {
+    "id": 1018,
+    "name": "ListSnapshots"
+   },
+   {
+    "id": 1019,
+    "name": "ManageVM"
+   },
+   {
+    "id": 1020,
+    "name": "GetVMState"
+   },
+   {
+    "id": 2000,
+    "name": "GetPlugins"
+   },
+   {
+    "id": 1021,
+    "name": "SetAgentState"
+   },
+   {
+    "id": 1035,
+    "name": "GetComplianceReport"
+   },
+   {
+    "id": 111,
+    "name": "GetSecurityScore"
+   },
+   {
+    "id": 1000,
+    "name": "GetRealTimeProtectionState"
+   },
+   {
+    "id": 1026,
+    "name": "GetRansomwareProtection"
+   },
+   {
+    "id": 1027,
+    "name": "SetRansomwareProtection"
+   },
+   {
+    "id": 1028,
+    "name": "AddProtectedFolders"
+   },
+   {
+    "id": 1029,
+    "name": "AllowAppsControlledFolderAccess"
+   },
+   {
+    "id": 1030,
+    "name": "GetProtectedFolders"
+   },
+   {
+    "id": 1031,
+    "name": "GetAllowAppsControlledFolderAccess"
+   },
+   {
+    "id": 1033,
+    "name": "SetEncryptionState"
+   },
+   {
+    "id": 1034,
+    "name": "GetRecoveryKey"
+   },
+   {
+    "id": 1025,
+    "name": "SetAntiphishingState"
+   }
+  ]
+ },
+ {
+  "name": "CLEANUP",
+  "methods": [
+   {
+    "id": 40000,
+    "name": "Uninstall"
+   },
+   {
+    "id": 40001,
+    "name": "TerminateProduct"
+   },
+   {
+    "id": 40002,
+    "name": "Eliminate"
+   },
+   {
+    "id": 40003,
+    "name": "Restore"
+   }
+  ]
+ },
+ {
+  "name": "DEVICE INFO",
+  "methods": [
+   {
+    "id": 30001,
+    "name": "GetPCModel"
+   },
+   {
+    "id": 30002,
+    "name": "GetCpuRam"
+   },
+   {
+    "id": 30003,
+    "name": "GetInstalledHardware"
+   },
+   {
+    "id": 30004,
+    "name": "GetDiskSpace"
+   },
+   {
+    "id": 30006,
+    "name": "IsCurrentDeviceVirtual"
+   },
+   {
+    "id": 30011,
+    "name": "GetGeoLocation"
+   },
+   {
+    "id": 30005,
+    "name": "GetDevicePasswordProtectionState"
+   },
+   {
+    "id": 30007,
+    "name": "GetPowerOptions"
+   },
+   {
+    "id": 30008,
+    "name": "SetPowerOptions"
+   },
+   {
+    "id": 30009,
+    "name": "GetPasswordPolicy"
+   },
+   {
+    "id": 30010,
+    "name": "GetSystemVolume"
+   },
+   {
+    "id": 30012,
+    "name": "SetLocationServiceState"
+   },
+   {
+    "id": 30013,
+    "name": "GetPhysicalDiskInformation"
+   }
+  ]
+ },
+ {
+  "name": "VULNERABILITY",
+  "methods": [
+   {
+    "id": 50300,
+    "name": "GetLatestInstaller"
+   },
+   {
+    "id": 50301,
+    "name": "InstallFromFiles"
+   },
+   {
+    "id": 50500,
+    "name": "GetProductPatchLevel"
+   },
+   {
+    "id": 50501,
+    "name": "DefinitionsSourceCheck"
+   },
+   {
+    "id": 50502,
+    "name": "IsDefunct"
+   },
+   {
+    "id": 50503,
+    "name": "GetRemediations"
+   },
+   {
+    "id": 50505,
+    "name": "GetProductVulnerabilities"
+   },
+   {
+    "id": 50506,
+    "name": "IsSystemVulnerableToCVE"
+   },
+   {
+    "id": 50507,
+    "name": "GetSupportedCVEs"
+   },
+   {
+    "id": 50550,
+    "name": "GetSystemPatchLevel"
+   },
+   {
+    "id": 50701,
+    "name": "LoadHashDatabase"
+   },
+   {
+    "id": 50703,
+    "name": "QueryHashVuln"
+   },
+   {
+    "id": 50200,
+    "name": "DownloadDatabase"
+   },
+   {
+    "id": 50302,
+    "name": "LoadPatchDatabase"
+   },
+   {
+    "id": 50304,
+    "name": "GetPatchDatabaseInfo"
+   },
+   {
+    "id": 50305,
+    "name": "InstallPackage"
+   },
+   {
+    "id": 50306,
+    "name": "GetPackages"
+   },
+   {
+    "id": 50509,
+    "name": "GetSystemVulnerabilities"
+   },
+   {
+    "id": 50520,
+    "name": "ConsumeOfflineVmodDatabase"
+   },
+   {
+    "id": 50900,
+    "name": "LoadDriverFirmwareDatabase"
+   },
+   {
+    "id": 50901,
+    "name": "CollectDeviceInventory"
+   },
+   {
+    "id": 50902,
+    "name": "DetectDriverFirmwarePatches"
+   },
+   {
+    "id": 50903,
+    "name": "InstallDriverFirmwareUpdate"
+   },
+   {
+    "id": 50904,
+    "name": "GetDriverFirmwareVulnerabilities"
+   }
+  ]
+ },
+ {
+  "name": "DIAGNOSTIC",
+  "methods": [
+   {
+    "id": 60001,
+    "name": "CollectionSetup"
+   },
+   {
+    "id": 60002,
+    "name": "CollectionBase"
+   },
+   {
+    "id": 60003,
+    "name": "CollectionChanges"
+   },
+   {
+    "id": 60004,
+    "name": "GetDifference"
+   },
+   {
+    "id": 60005,
+    "name": "Diagnose"
+   }
+  ]
+ },
+ {
+  "name": "WADRIVER",
+  "methods": [
+   {
+    "id": 29001,
+    "name": "ManageDriver"
+   },
+   {
+    "id": 29003,
+    "name": "UseDriverToForceCopyFile"
+   },
+   {
+    "id": 29010,
+    "name": "DriverConnect"
+   },
+   {
+    "id": 29011,
+    "name": "DriverDisconnect"
+   },
+   {
+    "id": 29012,
+    "name": "DriverStatus"
+   },
+   {
+    "id": 29013,
+    "name": "DriverUninstall"
+   },
+   {
+    "id": 29014,
+    "name": "DriverAutoBlock"
+   },
+   {
+    "id": 29015,
+    "name": "DriverBlock"
+   },
+   {
+    "id": 29017,
+    "name": "DriverCopyFile"
+   },
+   {
+    "id": 29018,
+    "name": "DriverDeleteFile"
+   },
+   {
+    "id": 29019,
+    "name": "DriverListDirectory"
+   },
+   {
+    "id": 29020,
+    "name": "DriverReadFile"
+   },
+   {
+    "id": 29021,
+    "name": "DriverMakeDirectory"
+   },
+   {
+    "id": 29022,
+    "name": "DriverRenamePath"
+   },
+   {
+    "id": 29023,
+    "name": "DriverIsLocked"
+   },
+   {
+    "id": 29004,
+    "name": "UseDriverToForceDeleteFile"
+   },
+   {
+    "id": 29005,
+    "name": "QueryDriverForFileSystem"
+   },
+   {
+    "id": 29006,
+    "name": "UseDriverToManageUSBDevice"
+   }
+  ]
+ },
+ {
+  "name": "PRIVACY",
+  "methods": [
+   {
+    "id": 70001,
+    "name": "GetCookie"
+   },
+   {
+    "id": 70002,
+    "name": "SetCookie"
+   },
+   {
+    "id": 70003,
+    "name": "DelCookie"
+   },
+   {
+    "id": 70004,
+    "name": "DelCache"
+   },
+   {
+    "id": 70005,
+    "name": "DelBrowsingHistory"
+   },
+   {
+    "id": 70006,
+    "name": "DelDownloadHistory"
+   },
+   {
+    "id": 70007,
+    "name": "DelFormdataPassword"
+   },
+   {
+    "id": 70008,
+    "name": "ManageSyncProfile"
+   },
+   {
+    "id": 70009,
+    "name": "DeleteLastSession"
+   }
+  ]
+ },
+ {
+  "name": "NETWORK SCAN",
+  "methods": [
+   {
+    "id": 97770,
+    "name": "NetscanGetInterfaceConfiguration"
+   },
+   {
+    "id": 97771,
+    "name": "NetscanPerformActiveScan"
+   },
+   {
+    "id": 97772,
+    "name": "NetscanPerformPassiveScan"
+   },
+   {
+    "id": 97773,
+    "name": "NetscanRetrieveNetworkMapping"
+   }
+  ]
+ }
+]
