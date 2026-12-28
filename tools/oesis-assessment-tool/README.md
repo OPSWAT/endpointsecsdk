@@ -5,20 +5,32 @@ One small executable that runs on Windows, macOS and Linux, with a native window
 command-line mode. It talks to the OESIS Framework SDK through the four `libwaapi` exports
 (`wa_api_setup`, `wa_api_invoke`, `wa_api_free`, `wa_api_teardown`).
 
+![The API console with a GetVersion request for Google Chrome and its reply](docs/console.png)
+
 ## What it does
 
 The home screen is an API console:
 
 - **Left:** the SDK's modules (OESIS Framework Core, Compliance, Cleanup, Device info,
-  Vulnerability, Diagnostic, WADriver, Privacy, Infection, Anti-screen capture, Anti-keylogger).
+  Vulnerability, Diagnostic, WADriver, Privacy, Network scan). Pick a method to fill the console.
 - **Top:** Rescan, Update SDK, and a menu with the other pages.
 - **Product row:** pick the product the request is for; filter the list by category or search.
 - **API Console:** *Example payloads* lists the chosen module's methods and fills **JSON-In**
   with a ready request. Edit it, press **Run request**, and the reply appears in **JSON-Out**.
   A method that changes the endpoint (run, terminate, uninstall, update, delete...) asks first.
+  **Documentation** opens the method's page on the OPSWAT documentation site.
 
-The menu opens Device profile, License, Call log (every SDK call this session), Method reference
-(descriptions and parameters of each method) and details of the selected product.
+Each product shows its signature ID, the number the SDK knows it by, and its installed version:
+
+![The product list filtered to browsers](docs/product-list.png)
+
+The **...** menu opens Device profile, License, Call log, Method reference (descriptions and
+parameters of each method), SDK modules (what the SDK loaded, and why a module did not) and
+details of the selected product. The menu also turns request logging to a file on and off.
+
+The call log lists the SDK calls of this session with their return code, time and memory use:
+
+![The call log with four calls](docs/call-log.png)
 
 SDK calls run on a worker thread, so the window stays responsive during a scan.
 
