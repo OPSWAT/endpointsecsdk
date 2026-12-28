@@ -1450,7 +1450,7 @@ impl App {
                 // length is given a fresh start, and opens as tall as it needs (up to its limit).
                 let product_list = ("product", shown.len());
                 egui::ComboBox::from_id_salt(product_list)
-                    .selected_text(RichText::new(current).size(14.5).color(colour))
+                    .selected_text(RichText::new(current.clone()).size(14.5).color(colour))
                     .width(product_width)
                     .height(420.0)
                     .truncate()
@@ -1466,7 +1466,9 @@ impl App {
                         if shown.is_empty() {
                             ui.label(RichText::new("No matching products").color(MUTED));
                         }
-                    });
+                    })
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, format!("Product: {current}")));
                 ui.add_space(8.0);
                 let current = if self.category_filter == 0 {
                     "All products".to_string()
@@ -1474,7 +1476,7 @@ impl App {
                     self.catalog.category_name(self.category_filter)
                 };
                 egui::ComboBox::from_id_salt(("category", self.products.len()))
-                    .selected_text(RichText::new(current).size(14.5))
+                    .selected_text(RichText::new(current.clone()).size(14.5))
                     .width(category_width)
                     .height(420.0)
                     .truncate()
@@ -1489,7 +1491,9 @@ impl App {
                                 ui.selectable_value(&mut self.category_filter, category.id, format!("{} ({count})", category.friendly_name));
                             }
                         }
-                    });
+                    })
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, format!("Category: {current}")));
                 if !narrow {
                     ui.add_space(8.0);
                     search_box(ui, &mut self.search);
@@ -2377,6 +2381,8 @@ fn primary_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Respons
         .corner_radius(7.0)
         .min_size(egui::vec2(0.0, 38.0));
     let response = ui.add(button);
+    // It only looks greyed out; this says so to screen readers and test tools.
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, text));
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -2462,6 +2468,8 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool, warning:
     if warning {
         painter.text(rect.right_center() - egui::vec2(14.0, 0.0), egui::Align2::CENTER_CENTER, "⚠", egui::FontId::proportional(14.0), AMBER);
     }
+    // Drawn by hand, so its name has to be given to screen readers and test tools.
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, title));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -2495,6 +2503,8 @@ fn method_item(ui: &mut egui::Ui, name: &str, selected: bool, faded: bool) -> eg
         painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(0xf1, 0xf4, 0xf9));
     }
     painter.galley(egui::pos2(rect.left() + INDENT, rect.center().y - galley.size().y / 2.0), galley, colour);
+    // Drawn by hand, so its name has to be given to screen readers and test tools.
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, name));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
