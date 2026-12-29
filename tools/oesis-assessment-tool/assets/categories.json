@@ -28,7 +28,9 @@
   "friendly_name": "Encryption",
   "id": 3,
   "supported_methods": {
-   "1009": "GetEncryptedLocations"
+   "1009": "GetEncryptionState",
+   "1033": "SetEncryptionState",
+   "1034": "GetRecoveryKey"
   }
  },
  {
@@ -37,7 +39,8 @@
   "friendly_name": "Antiphishing",
   "id": 4,
   "supported_methods": {
-   "1010": "GetAntiphishingState"
+   "1010": "GetAntiphishingState",
+   "1025": "SetAntiphishingState"
   }
  },
  {
@@ -48,11 +51,18 @@
   "supported_methods": {
    "1000": "GetRealTimeProtectionState",
    "1001": "GetDefinitionState",
-   "1002": "GetThreatLog",
+   "1002": "GetThreats",
    "1003": "UpdateDefinitions",
    "1004": "GetLastScanTime",
    "1005": "EnableRTP",
-   "1006": "Scan"
+   "1006": "Scan",
+   "1022": "GetScanState",
+   "1026": "GetRansomwareProtection",
+   "1027": "SetRansomwareProtection",
+   "1028": "AddProtectedFolders",
+   "1029": "AllowAppsControlledFolderAccess",
+   "1030": "GetProtectedFolders",
+   "1031": "GetAllowAppsControlledFolderAccess"
   }
  },
  {
@@ -68,7 +78,9 @@
    "70004": "DeleteCache",
    "70005": "DeleteBrowsingHistory",
    "70006": "DeleteDownloadHistory",
-   "70007": "DeleteFormAndPasswordData"
+   "70007": "DeleteFormAndPasswordData",
+   "70008": "ManageSyncProfile",
+   "70009": "DeleteLastSession"
   }
  },
  {
@@ -77,7 +89,8 @@
   "friendly_name": "Firewall",
   "id": 7,
   "supported_methods": {
-   "1007": "GetFirewallState"
+   "1007": "GetFirewallState",
+   "1015": "SetFirewallState"
   }
  },
  {
@@ -109,7 +122,12 @@
   "supported_methods": {
    "1012": "GetAgentState",
    "1013": "GetMissingPatches",
-   "1014": "InstallMissingPatches"
+   "1014": "InstallMissingPatches",
+   "1016": "DownloadMissingPatches",
+   "1021": "SetAgentState",
+   "1023": "GetInstalledPatches",
+   "1024": "CancelAsyncRequest",
+   "1032": "FetchRemoteData"
   }
  },
  {
@@ -125,7 +143,6 @@
   "friendly_name": "Virtual Machine",
   "id": 14,
   "supported_methods": {
-   "1016": "IsCurrentDeviceVirtual",
    "1017": "GetAvailableVMs",
    "1018": "ListSnapshots",
    "1019": "ManageVM",
@@ -202,6 +219,14 @@
   "name": "WAAPI_CATEGORY_EDR_XDR",
   "friendly_name": "EDR / XDR",
   "id": 23,
-  "supported_methods": {}
+  "supported_methods": {
+   "1000": "GetRealTimeProtectionState",
+   "1001": "GetDefinitionState",
+   "1004": "GetLastScanTime",
+   "1012": "GetAgentState",
+   "1013": "GetMissingPatches",
+   "1014": "InstallMissingPatches",
+   "1023": "GetInstalledPatches"
+  }
  }
 ]

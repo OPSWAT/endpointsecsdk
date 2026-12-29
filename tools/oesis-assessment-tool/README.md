@@ -12,9 +12,12 @@ command-line mode. It talks to the OESIS Framework SDK through the four `libwaap
 The home screen is an API console:
 
 - **Left:** the SDK's modules (OESIS Framework Core, Compliance, Cleanup, Device info,
-  Vulnerability, Diagnostic, WADriver, Privacy, Network scan). Pick a method to fill the console.
+  Patch management, Vulnerability, Diagnostic, Privacy, Network scan). Pick a method to
+  fill the console.
 - **Top:** Rescan, Update SDK, and a menu with the other pages.
 - **Product row:** pick the product the request is for; filter the list by category or search.
+  A method that only works with some kinds of product (SetFirewallState needs a firewall, for
+  example) shows a warning naming the category, with a button that lists those products.
 - **API Console:** *Example payloads* lists the chosen module's methods and fills **JSON-In**
   with a ready request. Edit it, press **Run request**, and the reply appears in **JSON-Out**.
   A method that changes the endpoint (run, terminate, uninstall, update, delete...) asks first.
@@ -26,7 +29,9 @@ Each product shows its signature ID, the number the SDK knows it by, and its ins
 
 The **...** menu opens Device profile, License, Call log, Method reference (descriptions and
 parameters of each method), SDK modules (what the SDK loaded, and why a module did not) and
-details of the selected product. The menu also turns request logging to a file on and off.
+details of the selected product. **Files needed** lists the SDK libraries and data files each
+function needs, with their sizes and a total, for deciding what to ship; the console shows the
+total for the function in JSON-In. The menu also turns request logging to a file on and off.
 
 The call log lists the SDK calls of this session with their return code, time and memory use:
 
@@ -52,6 +57,15 @@ over 1 GB, so the first update takes a while.
 If the SDK is loaded, the new files wait in `<sdk folder>/.update` and replace the old ones when
 the tool restarts. With no SDK at all, the start-up error page offers **Download the SDK**, which
 puts it in a folder `sdk` next to the program.
+
+Vulnerabilities come from `v2mod.dat`, and on Linux and macOS also from `liv.dat` and `mav.dat`,
+which cover the system's own packages. The tool loads them by itself.
+
+If a download token may not fetch `analog.zip`, the data files are fetched one by one instead,
+and the tool names any the token does not cover. On Windows the driver data
+(`patch_driver_firmware.dat`, `driv.dat`) is included; DetectDriverFirmwarePatches and
+GetDriverFirmwareVulnerabilities load it by themselves. They cover physical computers of
+supported manufacturers, not virtual machines, and detection can take many minutes.
 
 ## Not ported yet
 
@@ -194,3 +208,8 @@ need no SDK. `cargo fmt` uses the width in `rustfmt.toml`.
 `tests/ui_test.ps1` (Windows) clicks through the real window with UI Automation and checks each
 press on the screen and in the request log. It needs the SDK, a licence and a signed-in desktop,
 and takes about 70 seconds. It sends only read-only requests.
+
+`tests/ui_test.py` does the same on Linux and macOS: `python3 tests/ui_test.py <program>`, run in
+the desktop session as the signed-in user. Linux needs `python3-gi` and AT-SPI, which a GNOME
+desktop has. On macOS the program it is run from, such as Terminal, must be allowed under System
+Settings > Privacy & Security > Accessibility.

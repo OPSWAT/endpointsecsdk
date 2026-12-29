@@ -72,8 +72,8 @@ try {
   Test-That 'Rescan is on after the scan' (Find-Control Button '*Rescan*').On
   $combos = @(Get-Controls | Where-Object Type -eq 'ComboBox' | Sort-Object { $_.R.Left })
   $old = @(Get-Controls | Where-Object Type -eq 'Button').Count
-  Press $combos[0]; Start-Sleep -Milliseconds 500
-  $rows = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[0].R.Left - 5) -and $_.Name -match '\(\d+\)' }); Save-Shot 'ui-products'
+  Press $combos[0]
+  $rows = @(Wait-For { $r = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[0].R.Left - 5) -and $_.Name -match '\(\d+\)' }); if ($r.Count -gt 3) { $r } }); Save-Shot 'ui-products'
   Test-That 'product list opens' ($rows.Count -ge 4) "$($rows.Count) products"
   if ($rows.Count -gt 3) {
     $sig = [regex]::Match($rows[3].Name,'\((\d+)\)').Groups[1].Value; Press $rows[3]
@@ -95,6 +95,56 @@ try {
       Press (Find-Control Button 'Clear'); Test-That 'Clear empties JSON-Out' ((Edit-Text 2).Trim() -eq '')
     }
   }
+  $names = @(Get-Controls | ForEach-Object Name); Test-That 'Patch management and Vulnerability are separate, WADriver is gone' (($names -like 'Patch management*') -and ($names -like 'Vulnerability*') -and -not ($names -like 'WADriver*'))
+  # Read-only calls that need a library or data file of their own (Update SDK fetches them).
+  function Run-Method($module, $method) {
+    Press (Get-Controls | Where-Object Name -like "$module*" | Select-Object -First 1)
+    Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 })
+    $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request')
+    Wait-For { $c = @(Get-Calls | Select-Object -Skip $sent); if ($c -match "^$method ") { ,$c } } 60
+  }
+  $c = Run-Method 'Network scan' 'NetscanGetInterfaceConfiguration'; Test-That 'Network scan lists the interfaces' ("$c" -match 'NetscanGetInterfaceConfiguration \(97770\)\s+code 0 ') ($c -join ' | ')
+  $c = Run-Method 'Patch management' 'DetectDriverFirmwarePatches'
+  # -1066 and -1067: the driver catalogue does not cover this make or model.
+  Test-That 'driver patch detection loads its data and answers' ("$c" -match 'LoadDriverFirmwareDatabase.*code 0 ' -and "$c" -match 'Patches \(50902\)\s+code (0|-1066|-1067) ') ($c -join ' | ')
+  # Nothing below is run: these methods change settings.
+  function Open-Method($module, $method) {
+    $group = Get-Controls | Where-Object Name -like "$module*" | Select-Object -First 1; if (-not $group) { throw "no group '$module' on the left" }
+    Press $group
+    $row = Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 }
+    if (-not $row) { throw "no '$method' under '$module' ($($group.Name)); shown: $((Get-Controls | Where-Object { [Math]::Abs($_.R.Width - 240*$k) -lt 3 }).Name -join ', ')" }
+    Press $row
+    Start-Sleep -Milliseconds 800
+  }
+  Open-Method 'Compliance' 'SetFirewallState'
+  Test-That 'a product of the wrong category is warned about' ([bool](Wait-For { Get-Controls | Where-Object Name -like '*SetFirewallState will not work: it needs a supported product in the Firewall category*' } 5))
+  # The product list stays open after an automated choice; press it again to close it.
+  if (@(Get-Controls | Where-Object Name -match '\(\d+\)   ').Count -gt 3) { Press (Get-Controls | Where-Object { $_.Type -eq 'ComboBox' } | Sort-Object { $_.R.Left } | Select-Object -First 1); Start-Sleep -Milliseconds 500 }
+  Save-Shot 'category'
+  Open-Method 'Vulnerability' 'GetSystemVulnerabilities'
+  Test-That 'there is no warning about modules' (-not (Get-Controls | Where-Object Name -match 'modules? not available|partly set up'))
+  $link = Get-Controls | Where-Object Name -like 'Files needed: *' | Select-Object -First 1; Test-That 'the console totals the files needed' ($link.Name -match 'Files needed: \d+ files, [\d.]+ MB$') $link.Name
+  Press $link; $shown = Wait-For { Get-Controls | Where-Object Name -like 'Patch management: * files, *' }; Test-That 'Files needed lists every group' ([bool]$shown) $shown.Name; Save-Shot 'files'
+  Press $shown; Start-Sleep -Milliseconds 600; Save-Shot 'files-open'; Test-That 'a group lists its functions' ([bool](Get-Controls | Where-Object Name -eq 'patch.dat'))
+  Press (Get-Controls | Where-Object { $_.Name -like 'Close*' -and $_.Type -eq 'Button' -and $_.R.Top -gt $script:w.Current.BoundingRectangle.Top + 40*$k } | Select-Object -First 1); Start-Sleep -Milliseconds 500
+  Open-Method 'Device info' 'CollectDeviceInventory'
+  Test-That 'CollectDeviceInventory is under Device info' ((Edit-Text 1) -match '"method":\s*50901')
+  # Only checkable with an SDK folder that lacks driv.dat.
+  if ($env:OESIS_SDK_DIR -and -not (Test-Path "$env:OESIS_SDK_DIR\driv.dat")) {
+    Open-Method 'Vulnerability' 'GetDriverFirmwareVulnerabilities'
+    Test-That 'a missing data file is named' ([bool](Wait-For { Get-Controls | Where-Object Name -like '*needs driv.dat, which is not in the SDK folder*' } 5)); Save-Shot 'missing'
+  }
+  Open-Method 'Device info' 'SetLocationServiceState'; $t = Edit-Text 1
+  Test-That 'the location example holds an allowed value' ($t -match '"operation":\s*"enable"') $t
+  Open-Method 'Device info' 'SetPowerOptions'; $t = Edit-Text 1
+  Test-That 'the power example has something to set' ($t -match '"sleep_timeout":\s*\d+') $t
+  # A method that names its own inputs must still be sent for the chosen product.
+  Press (Get-Controls | Where-Object Name -like 'Patch management*' | Select-Object -First 1)
+  Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq 'GetLatestInstaller' -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 })
+  Test-That 'GetLatestInstaller is sent for the product' ((Edit-Text 1) -match ('"signature": ' + $sig + '\b')) ((Edit-Text 1) -replace '\s+',' ')
+  $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request')
+  $call = Wait-For { @(Get-Calls | Select-Object -Skip $sent) -match '^GetLatestInstaller' } 30
+  Test-That 'log: GetLatestInstaller runs without asking and is not refused' ($call -and "$call" -notmatch 'code -20 ') "$call"
   $combos = @(Get-Controls | Where-Object Type -eq 'ComboBox' | Sort-Object { $_.R.Left })
   Press $combos[1]; $cats = @(Wait-For { $found = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.R.Left -ge ($combos[1].R.Left - 5) -and $_.R.Right -le ($combos[1].R.Right + 30) -and $_.R.Top -gt $combos[1].R.Bottom }); if ($found.Count -ge 4) { $found } } 5); Save-Shot 'ui-categories'
   Test-That 'category list opens' ($cats.Count -ge 4) (($cats.Name | Select-Object -First 6) -join ', ')

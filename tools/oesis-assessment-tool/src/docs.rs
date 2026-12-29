@@ -61,15 +61,20 @@ pub fn parse(text: &str) -> Option<Vec<DocMethod>> {
             if friendly_name.is_empty() {
                 return None;
             }
+            let in_params = params(m, "in_params");
+            // "override_default_in" means the method replaces the standard inputs, of which the
+            // signature is one, with its own list. That list can name the signature itself, as
+            // GetLatestInstaller's does, and then the method is still called for a product.
+            let no_signature = flag(m, "override_default_in") && !in_params.iter().any(|p| p.name == "signature");
             Some(DocMethod {
                 id: m.get("id")?.as_i64()?,
                 name: word(m, "name"),
                 friendly_name,
                 brief: word(m, "brief"),
-                in_params: params(m, "in_params"),
+                in_params,
                 out_params: params(m, "out_params"),
                 deprecated: flag(m, "deprecated"),
-                no_signature: flag(m, "override_default_in"),
+                no_signature,
             })
         })
         .collect();
@@ -106,4 +111,73 @@ pub fn download() -> Result<Vec<DocMethod>, String> {
         let _ = std::fs::rename(&partial, &path);
     }
     Ok(methods)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Catalog;
+
+    /// A documentation page with enough methods to be accepted, in the site's own format.
+    fn page(methods: &str) -> String {
+        let filler: Vec<String> = (900_000..900_020).map(|id| format!(r#"{{"id":{id},"friendly_name":"Filler{id}","in_params":[]}}"#)).collect();
+        format!("[{methods},{}]", filler.join(","))
+    }
+
+    #[test]
+    fn a_method_whose_own_inputs_name_the_signature_takes_a_product() {
+        let list = parse(&page(
+            r#"{"id":50300,"friendly_name":"GetLatestInstaller","override_default_in":true,"in_params":[{"name":"signature","type":"number","optional":false}]},
+               {"id":50302,"friendly_name":"LoadPatchDatabase","override_default_in":true,"in_params":[{"name":"dat_input_source_file","type":"string","optional":false}]}"#,
+        ))
+        .expect("a method list");
+        let mut catalog = Catalog::load();
+        assert!(catalog.takes_product(50300) && catalog.takes_product(50301), "built-in list");
+        catalog.apply_docs(list);
+        assert!(catalog.takes_product(50300), "documentation's list");
+        assert!(!catalog.takes_product(50302));
+    }
+
+    #[test]
+    fn patch_and_vulnerability_methods_are_listed_apart() {
+        let modules_of = |catalog: &Catalog, id: i64| -> Vec<String> { catalog.modules.iter().filter(|m| m.methods.iter().any(|e| e.id == id)).map(|m| m.name.clone()).collect() };
+        let patch = [50200, 50300, 50301, 50302, 50500, 50550, 50902];
+        let vulnerability = [50503, 50505, 50520, 50904];
+        let check = |catalog: &Catalog| {
+            patch.iter().for_each(|&id| assert_eq!(modules_of(catalog, id), ["PATCH MANAGEMENT"], "{id}"));
+            vulnerability.iter().for_each(|&id| assert_eq!(modules_of(catalog, id), ["VULNERABILITY"], "{id}"));
+            assert_eq!(modules_of(catalog, 50901), ["DEVICE INFO"]);
+        };
+        let mut catalog = Catalog::load();
+        check(&catalog);
+        // With one method the program has not heard of, which goes by its number.
+        let methods: Vec<String> = patch
+            .iter()
+            .chain(&vulnerability)
+            .chain(&[50310, 50901])
+            .map(|id| format!(r#"{{"id":{id},"friendly_name":"M{id}"}}"#))
+            .collect();
+        catalog.apply_docs(parse(&page(&methods.join(","))).expect("a method list"));
+        check(&catalog);
+        assert_eq!(modules_of(&catalog, 50310), ["PATCH MANAGEMENT"]);
+    }
+
+    #[test]
+    fn wadriver_methods_are_not_listed() {
+        let mut catalog = Catalog::load();
+        catalog.apply_docs(parse(&page(r#"{"id":29001,"friendly_name":"WADriverMethod"}"#)).expect("a method list"));
+        assert!(!catalog.modules.iter().any(|m| m.name == "WADRIVER" || m.methods.iter().any(|e| e.id == 29001)));
+    }
+
+    #[test]
+    fn get_latest_installer_asks_first_only_when_it_downloads() {
+        let catalog = Catalog::load();
+        let asks = |input: &str| catalog.changes_system(50300, input);
+        assert!(!asks(r#"{"input":{"method":50300,"signature":3241}}"#));
+        assert!(!asks(r#"{"input":{"method":50300,"signature":3241,"download":0}}"#));
+        assert!(!asks("{}") && !asks(""));
+        assert!(asks(r#"{"input":{"method":50300,"signature":3241,"download":1}}"#));
+        assert!(asks(r#"{"download":1}"#) && asks(r#"{"download":"1"}"#));
+        assert!(catalog.changes_system(50301, "{}"));
+    }
 }

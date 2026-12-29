@@ -230,6 +230,31 @@ pub struct Sdk {
     vulnerabilities_loaded: Cell<bool>,
     /// Whether a patch database (patch.dat) has been loaded into this SDK session.
     patches_loaded: Cell<bool>,
+    /// The driver data file loaded into this SDK session. The SDK holds one at a time.
+    driver_data: Cell<DriverData>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum DriverData {
+    None,
+    /// The file of this name, loaded by the tool.
+    File(&'static str),
+    /// A file the caller loaded with LoadDriverFirmwareDatabase; it is not replaced.
+    Callers,
+}
+
+/// LoadDriverFirmwareDatabase: loads a driver data file into the SDK.
+const LOAD_DRIVERS: i64 = 50900;
+
+/// The driver data file a method answers from: the patch list for DetectDriverFirmwarePatches,
+/// the CVE list for GetDriverFirmwareVulnerabilities. Without it they return -16, "database
+/// not initialized". Both files, and the methods, are for Windows only.
+fn driver_file(method: i64) -> Option<&'static str> {
+    match method {
+        50902 => Some("patch_driver_firmware.dat"),
+        50904 => Some("driv.dat"),
+        _ => None,
+    }
 }
 
 /// ConsumeOfflineVmodDatabase and LoadPatchDatabase: they load a data file into the SDK.
@@ -238,10 +263,75 @@ const LOAD_PATCHES: i64 = 50302;
 
 /// Methods that answer from the vulnerability database. GetProductPatchLevel (50500) is one
 /// of them: with only patch.dat loaded it returns -1019, "VMod source is not initialized".
-const NEEDS_VULNERABILITIES: &[i64] = &[50500, 50501, 50502, 50503, 50505];
+const NEEDS_VULNERABILITIES: &[i64] = &[50500, 50501, 50502, 50503, 50505, 50506, 50507, 50509];
 
 /// Methods that answer from the patch database.
 const NEEDS_PATCHES: &[i64] = &[50300, 50301, 50500];
+
+/// The data files a method answers from, with what each holds. Besides those this tool loads by
+/// itself, they are the files the loading methods are given, and those the documentation names.
+pub fn data_files(method: i64) -> Vec<(&'static str, &'static str)> {
+    let mut files = Vec::new();
+    if NEEDS_VULNERABILITIES.contains(&method) || method == LOAD_VULNERABILITIES {
+        files.extend(vulnerability_files());
+    }
+    if NEEDS_PATCHES.contains(&method) || method == LOAD_PATCHES || method == 50304 {
+        let (patches, checksums) = patch_files();
+        files.push((patches, "Patch data"));
+        files.push((checksums, "Installer checksums"));
+    }
+    // Named by the documentation; Update SDK does not download these two.
+    match method {
+        50305 | 50306 => files.push(("patchv2.dat", "Package data")),
+        50701 | 50703 => files.push(("vhsh.dat", "File hash data")),
+        _ => {}
+    }
+    if cfg!(windows) {
+        match method {
+            LOAD_DRIVERS | 50902 | 50903 => files.push(("patch_driver_firmware.dat", "Driver and firmware patch data")),
+            50904 => files.push(("driv.dat", "Driver and firmware CVE data")),
+            _ => {}
+        }
+    }
+    files
+}
+
+/// The vulnerability data for this operating system, which the SDK holds side by side: that of
+/// applications, and that of the system's own packages where there is such a file.
+fn vulnerability_files() -> &'static [(&'static str, &'static str)] {
+    if cfg!(target_os = "linux") {
+        &[("v2mod.dat", "Vulnerability data"), ("liv.dat", "Linux package vulnerability data")]
+    } else if cfg!(target_os = "macos") {
+        &[("v2mod.dat", "Vulnerability data"), ("mav.dat", "macOS vulnerability data")]
+    } else {
+        &[("v2mod.dat", "Vulnerability data")]
+    }
+}
+
+/// The patch data file for this operating system, and the installer checksums that go with it.
+fn patch_files() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        ("patch.dat", "ap_checksum.dat")
+    } else if cfg!(target_os = "macos") {
+        ("patch_mac.dat", "ap_checksum_mac.dat")
+    } else {
+        ("patch_linux.dat", "ap_checksum.dat")
+    }
+}
+
+/// The data file a method cannot answer without, by its name in the SDK folder.
+pub fn required_data(method: i64) -> Option<&'static str> {
+    if let Some(name) = driver_file(method) {
+        // There is no driver data for the other systems to download.
+        cfg!(windows).then_some(name)
+    } else if NEEDS_VULNERABILITIES.contains(&method) {
+        Some("v2mod.dat")
+    } else if NEEDS_PATCHES.contains(&method) {
+        Some(patch_files().0)
+    } else {
+        None
+    }
+}
 
 impl Sdk {
     /// Loads libwaapi and hands it the licence. The returned Call has the secrets removed.
@@ -299,6 +389,7 @@ impl Sdk {
                 location,
                 vulnerabilities_loaded: Cell::new(false),
                 patches_loaded: Cell::new(false),
+                driver_data: Cell::new(DriverData::None),
             },
             call,
         ))
@@ -311,6 +402,7 @@ impl Sdk {
             match method_of(request) {
                 Some(LOAD_VULNERABILITIES) => self.vulnerabilities_loaded.set(true),
                 Some(LOAD_PATCHES) => self.patches_loaded.set(true),
+                Some(LOAD_DRIVERS) => self.driver_data.set(DriverData::Callers),
                 _ => {}
             }
         }
@@ -318,8 +410,8 @@ impl Sdk {
     }
 
     /// Loads the data file the request's method answers from, the first time one is needed:
-    /// v2mod.dat for vulnerabilities (method 50520), patch.dat with its checksum file for
-    /// patch levels and installers (method 50302). Without them those methods have nothing to
+    /// v2mod.dat and the system's own file for vulnerabilities (method 50520), patch.dat with its checksum file for
+    /// patch levels and installers (method 50302), and the driver data files (method 50900). Without them those methods have nothing to
     /// answer from. Returns each load that was made, so the caller can show it.
     pub fn prepare(&self, request: &str) -> Vec<(String, Call)> {
         let Some(method) = method_of(request) else { return Vec::new() };
@@ -327,32 +419,37 @@ impl Sdk {
         let mut loads = Vec::new();
 
         if NEEDS_VULNERABILITIES.contains(&method) && !self.vulnerabilities_loaded.get() {
-            let database = file("v2mod.dat");
-            if database.is_file() {
-                let call = self.invoke_method(LOAD_VULNERABILITIES, None, &json!({ "dat_input_source_file": database.to_string_lossy() }));
-                loads.push(("ConsumeOfflineVmodDatabase (50520), v2mod.dat".to_string(), call));
+            for (name, _) in vulnerability_files() {
+                let database = file(name);
+                if database.is_file() {
+                    let call = self.invoke_method(LOAD_VULNERABILITIES, None, &json!({ "dat_input_source_file": database.to_string_lossy() }));
+                    loads.push((format!("ConsumeOfflineVmodDatabase (50520), {name}"), call));
+                }
             }
         }
         if NEEDS_PATCHES.contains(&method) && !self.patches_loaded.get() {
             // The patch data file is specific to the operating system.
-            let (patches, checksums) = if cfg!(windows) {
-                ("patch.dat", "ap_checksum.dat")
-            } else if cfg!(target_os = "macos") {
-                ("patch_mac.dat", "ap_checksum_mac.dat")
-            } else {
-                ("patch_linux.dat", "ap_checksum.dat")
-            };
+            let (patches, checksums) = patch_files();
             let database = file(patches);
             if database.is_file() {
-                let call = self.invoke_method(
-                    LOAD_PATCHES,
-                    None,
-                    &json!({
-                        "dat_input_source_file": database.to_string_lossy(),
-                        "dat_input_checksum_file": file(checksums).to_string_lossy(),
-                    }),
-                );
+                let mut input = json!({ "dat_input_source_file": database.to_string_lossy() });
+                // Naming a checksum file that is not there fails the whole load, and patch
+                // levels need only the patch data.
+                if file(checksums).is_file() {
+                    input["dat_input_checksum_file"] = json!(file(checksums).to_string_lossy());
+                }
+                let call = self.invoke_method(LOAD_PATCHES, None, &input);
                 loads.push((format!("LoadPatchDatabase (50302), {patches}"), call));
+            }
+        }
+        if let Some(name) = driver_file(method) {
+            let loaded = self.driver_data.get();
+            let database = file(name);
+            if loaded != DriverData::Callers && loaded != DriverData::File(name) && database.is_file() {
+                let call = self.invoke_method(LOAD_DRIVERS, None, &json!({ "input_path": database.to_string_lossy() }));
+                // A failed load leaves the SDK with neither file.
+                self.driver_data.set(if call.ok() { DriverData::File(name) } else { DriverData::None });
+                loads.push((format!("LoadDriverFirmwareDatabase (50900), {name}"), call));
             }
         }
         loads

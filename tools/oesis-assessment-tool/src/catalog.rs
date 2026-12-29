@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::docs::{self, DocMethod};
 
@@ -98,18 +99,23 @@ pub struct Catalog {
     pub from_docs: bool,
 }
 
-/// Modules that are no longer sold; their methods are left off the lists.
+/// Methods left off the lists: those of WADriver and of the modules no longer sold, and two
+/// that are of no use from this tool. UpdateLicenseInfo (3) is for online licensing, and
+/// FetchRemoteData (1032) is for patch management products, few of which implement it. They can
+/// still be sent by typing the request, or from the command line.
 fn retired(id: i64) -> bool {
-    (80000..90000).contains(&id) || id >= 120000
+    matches!(id, 3 | 1032) || (29000..30000).contains(&id) || (80000..90000).contains(&id) || id >= 120000
 }
 
 /// The module a method belongs to, from the SDK's method numbering.
 fn home(id: i64) -> &'static str {
     match id {
         0..=99 | 100..=110 | 1024 | 1032 | 100001 => "OESIS Framework CORE",
-        29000..=29999 => "WADRIVER",
-        30000..=39999 => "DEVICE INFO",
+        // 50901 is CollectDeviceInventory.
+        30000..=39999 | 50901 => "DEVICE INFO",
         40000..=49999 => "CLEANUP",
+        // Patch data, patch levels and installers, for products, the system and drivers.
+        50200..=50399 | 50500 | 50550 | 50900 | 50902 | 50903 => "PATCH MANAGEMENT",
         50000..=59999 => "VULNERABILITY",
         60000..=69999 => "DIAGNOSTIC",
         70000..=79999 => "PRIVACY",
@@ -129,11 +135,13 @@ fn group_of(id: i64) -> Group {
 
 /// Methods known to act on the endpoint as a whole; the documentation's data adds to these.
 const NO_SIGNATURE: &[i64] = &[
-    1, 111, 1024, 1032, 1035, 29001, 29002, 29003, 29004, 29005, 29006, 29010, 29011, 29012, 29013, 29014, 29015, 29017, 29018, 29019, 29020, 29021, 29022, 29023, 30001, 30002, 30003, 30004, 30005,
-    30006, 30007, 30008, 30009, 30010, 30011, 30012, 30013, 40002, 40003, 50200, 50300, 50301, 50302, 50304, 50305, 50306, 50506, 50507, 50509, 50520, 50550, 50701, 50703, 50900, 50901, 50902, 50903,
-    50904, 60001, 60002, 60003, 60004, 60005, 80001, 80003, 80004, 80005, 80006, 80007, 80008, 80009, 80010, 80011, 80012, 80014, 97770, 97771, 97772, 97773, 100001, 120001, 120002, 120003, 120004,
-    120005, 120010, 120011, 120012, 120013,
+    1, 111, 1024, 1035, 29001, 29002, 29003, 29004, 29005, 29006, 29010, 29011, 29012, 29013, 29014, 29015, 29017, 29018, 29019, 29020, 29021, 29022, 29023, 30001, 30002, 30003, 30004, 30005, 30006,
+    30007, 30008, 30009, 30010, 30011, 30012, 30013, 40002, 40003, 50200, 50302, 50304, 50305, 50306, 50506, 50507, 50509, 50520, 50550, 50701, 50703, 50900, 50901, 50902, 50903, 50904, 60001, 60002,
+    60003, 60004, 60005, 80001, 80003, 80004, 80005, 80006, 80007, 80008, 80009, 80010, 80011, 80012, 80014, 97770, 97771, 97772, 97773, 100001, 120001, 120002, 120003, 120004, 120005, 120010,
+    120011, 120012, 120013,
 ];
+
+const LATEST_INSTALLER: i64 = 50300;
 
 /// Methods that change the endpoint (start, stop, uninstall, update, delete, download...).
 /// The UI asks for confirmation before running one.
@@ -264,8 +272,23 @@ impl Catalog {
         id >= 100 && !self.no_signature.contains(&id)
     }
 
-    pub fn changes_system(&self, id: i64) -> bool {
+    /// Whether running the method with this input changes the endpoint. GetLatestInstaller
+    /// does so only when it is told to download (1); otherwise it just returns a link or an
+    /// identifier. The input is the request, or its extra parameters alone.
+    pub fn changes_system(&self, id: i64, input: &str) -> bool {
+        if id == LATEST_INSTALLER {
+            let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
+            let input = input.get("input").unwrap_or(&input);
+            return !matches!(input.get("download").map(Value::as_i64), None | Some(Some(0 | 2)));
+        }
         CHANGES_SYSTEM.contains(&id)
+    }
+
+    /// The product categories a method works with. Empty when the documentation names none:
+    /// the method then works with any product, or needs none.
+    pub fn categories_for(&self, method: i64) -> Vec<&Category> {
+        let key = method.to_string();
+        self.categories.iter().filter(|c| c.supported_methods.contains_key(&key)).collect()
     }
 
     /// The read-only methods worth running for a product in these categories.

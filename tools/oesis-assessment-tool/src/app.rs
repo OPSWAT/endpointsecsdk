@@ -103,9 +103,9 @@ pub fn run(startup: Startup, direct: bool) -> Result<(), String> {
         Some("device") => View::Device,
         Some("license") => View::License,
         Some("log") => View::Log,
-        // The home page with the list of SDK modules open.
-        Some("modules") => View::Home,
-        Some(other) => return Err(format!("Unknown view \"{other}\". Use home, developer, device, license, log or modules.")),
+        // The home page with the list of SDK modules, or of the files needed, open.
+        Some("modules" | "files") => View::Home,
+        Some(other) => return Err(format!("Unknown view \"{other}\". Use home, developer, device, license, log, modules or files.")),
     };
     let size = startup.size.unwrap_or((1240.0, 780.0));
     let options = eframe::NativeOptions {
@@ -218,6 +218,8 @@ struct App {
     request_text: String,
     response_text: String,
     request_error: Option<String>,
+    /// What the failure of the last request means, shown until the request is changed or sent.
+    failure: Option<String>,
     running: bool,
     status: String,
     /// A method that changes the endpoint, waiting for the user's go-ahead.
@@ -257,6 +259,9 @@ struct App {
     /// The modules the SDK reported at setup, loaded or not.
     modules: Vec<crate::sdk::ModuleState>,
     show_modules: bool,
+    show_files: bool,
+    /// The files in the SDK folder and their sizes.
+    sizes: std::collections::BTreeMap<String, u64>,
     /// Bring the selected method into view on the left.
     scroll_to_method: bool,
     then_category: Option<i64>,
@@ -323,6 +328,8 @@ impl App {
             version_errors: 0,
             modules: Vec::new(),
             show_modules: startup.view.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("modules")),
+            show_files: startup.view.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("files")),
+            sizes: Default::default(),
             scroll_to_method: true,
             then_category: startup.then_category,
             rescans: startup.rescans,
@@ -343,6 +350,7 @@ impl App {
             request_text: String::new(),
             response_text: String::new(),
             request_error: None,
+            failure: None,
             running: false,
             status: String::new(),
             confirm: None,
@@ -622,7 +630,10 @@ impl App {
             Tag::Setup => {
                 // Each module reports its version; they are released together.
                 let reply = record.call.json().unwrap_or(Value::Null);
+                // Modules this tool offers no methods for are normally absent, which is no fault.
                 self.modules = crate::sdk::modules(&reply);
+                self.modules.retain(|m| m.loaded() || !not_offered(&m.name));
+                self.sizes = self.sdk_dir().map(|folder| crate::footprint::sizes(&folder)).unwrap_or_default();
                 self.sdk_version = self.modules.iter().find_map(|m| m.version.clone());
             }
             Tag::Detect(scan) if *scan != self.scan_id => {} // an earlier scan's reply
@@ -741,6 +752,7 @@ impl App {
                             None => format!("{} returned code {}", record.label, record.call.code),
                         }
                     };
+                    self.failure = failure_note(record.call.code as i64, &record.call.request);
                 }
             }
             Tag::Reference(ticket) => {
@@ -853,13 +865,16 @@ impl App {
             // Optional inputs are left out: a placeholder for one changes what the call does
             // (an empty "categories" list makes DetectProducts ignore "category").
             for param in method.in_params.iter().filter(|p| !p.optional && !p.desc.trim_start().to_ascii_lowercase().starts_with("(optional)")) {
-                add_param(&mut text, &param.name, &param.kind);
+                add_param(&mut text, param);
             }
+        }
+        // Every input of SetPowerOptions is optional, and with none it has nothing to set.
+        if entry.id == 30008 {
+            text = json!({ "screen_off_timeout": 600, "sleep_timeout": 1800 }).to_string();
         }
         // DetectProducts is shown the way the tool's own scan calls it.
         if entry.id == 0 {
-            add_param(&mut text, "enable_winget_source", "boolean");
-            text = text.replace("\"enable_winget_source\": false", "\"enable_winget_source\": true");
+            text = json!({ "enable_winget_source": true }).to_string();
         }
         let params: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         let signature = if self.catalog.takes_product(entry.id) { self.selected } else { None };
@@ -971,18 +986,23 @@ impl App {
             return;
         }
         self.request_error = None;
-        if self.catalog.changes_system(method) && !confirmed {
+        if self.catalog.changes_system(method, &self.request_text) && !confirmed {
             self.confirm = Some(method);
             return;
         }
         let ticket = self.ticket();
         self.awaiting = Some(ticket);
         self.sent = Some(self.request_text.clone());
+        self.failure = None;
         self.response_text.clear();
         self.running = true;
         self.pending += 1;
         let label = self.catalog.method_label(method);
-        self.status = format!("Running {label}");
+        self.status = if method == 50902 {
+            format!("Running {label}. This can take several minutes")
+        } else {
+            format!("Running {label}")
+        };
         self.engine.send(Request::Invoke {
             tag: Tag::Console(ticket),
             label,
@@ -1138,6 +1158,7 @@ impl App {
             });
 
         self.modules_window(ctx);
+        self.files_window(ctx);
         self.confirm_dialog(ctx);
         self.restart_dialog(ctx);
     }
@@ -1155,20 +1176,18 @@ impl App {
             .show(ctx, |ui| {
                 ui.separator();
                 ui.horizontal(|ui| {
-                    let missing = self.modules.iter().filter(|m| !m.loaded()).count();
                     let (colour, text) = match &self.setup {
                         Setup::Failed(_) => (RED, "SDK not started".to_string()),
                         Setup::Starting => (AMBER, "Starting the SDK".to_string()),
                         Setup::Ready(_) if self.update.is_some() => (AMBER, self.update_status.clone()),
                         Setup::Ready(_) if self.running => (AMBER, self.status.clone()),
-                        Setup::Ready(_) if self.status.is_empty() && missing > 0 => (AMBER, "Ready, SDK partly set up".to_string()),
                         Setup::Ready(_) if self.status.is_empty() => (GREEN, "Ready".to_string()),
                         Setup::Ready(_) => (GREEN, self.status.clone()),
                     };
                     // The notices take this much room; when the line cannot hold them and a
                     // readable status as well, the notices go on a line of their own.
                     let limited = crate::LIMITED.load(std::sync::atomic::Ordering::Relaxed);
-                    let notices = [(missing > 0 && self.ready(), 200.0), (limited, 240.0), (self.sdk_debug(), 160.0), (self.capture.is_some(), 300.0)];
+                    let notices = [(limited, 240.0), (self.sdk_debug(), 160.0), (self.capture.is_some(), 300.0)];
                     let needed: f32 = notices.iter().filter(|(shown, _)| *shown).map(|(_, width)| width).sum();
                     let two_lines = needed > 0.0 && ui.available_width() < needed + 340.0;
                     let busy = self.update.is_some() || self.running;
@@ -1185,13 +1204,13 @@ impl App {
                                 status(ui);
                             });
                             ui.horizontal(|ui| {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.footer_notices(ui, missing, false));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.footer_notices(ui, false));
                             });
                         });
                     } else {
                         dot(ui, colour);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            self.footer_notices(ui, missing, true);
+                            self.footer_notices(ui, true);
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), status);
                         });
                     }
@@ -1201,7 +1220,7 @@ impl App {
 
     /// The standing notices at the right of the status line, laid out from the right.
     /// `divide_last` draws a divider after the last one, towards the status text.
-    fn footer_notices(&mut self, ui: &mut egui::Ui, missing: usize, divide_last: bool) {
+    fn footer_notices(&mut self, ui: &mut egui::Ui, divide_last: bool) {
         let mut first = true;
         let mut divide = |ui: &mut egui::Ui| {
             if !std::mem::take(&mut first) {
@@ -1233,20 +1252,6 @@ impl App {
             divide(ui);
             ui.label(RichText::new("Running without administrator rights").color(AMBER).size(12.5))
                 .on_hover_text("Started with --no-elevate. Methods that need administrator rights will fail.");
-        }
-        if missing > 0 && self.ready() {
-            divide(ui);
-            let text = if missing == 1 {
-                "1 SDK module not available".to_string()
-            } else {
-                format!("{missing} SDK modules not available")
-            };
-            let link = ui
-                .link(RichText::new(text).color(AMBER).size(12.5))
-                .on_hover_text("The SDK started, but not every module loaded. Click to see which, and why.");
-            if link.clicked() {
-                self.show_modules = true;
-            }
         }
         if divide_last && !first {
             ui.separator();
@@ -1322,6 +1327,10 @@ impl App {
             go(ui, "License", View::License);
             go(ui, "Call log", View::Log);
             go(ui, "Method reference", View::Developer);
+            if ui.button("Files needed").on_hover_text("The SDK files each function needs, and their size").clicked() {
+                self.open_files();
+                ui.close_menu();
+            }
             if ui.button("SDK modules").on_hover_text("The modules the SDK loaded, and those it could not").clicked() {
                 self.show_modules = true;
                 ui.close_menu();
@@ -1513,6 +1522,33 @@ impl App {
     }
 
     /// The API console: the request, the button that runs it, and the reply.
+    /// What the method in JSON-In needs from the SDK folder that is not there.
+    fn missing_file(&self) -> Option<String> {
+        let method = crate::sdk::method_of(&self.request_text)?;
+        let Setup::Ready(location) = &self.setup else { return None };
+        let module = self.catalog.modules.iter().find(|m| m.methods.iter().any(|e| e.id == method));
+        let library = module.and_then(|m| module_library(&m.name)).filter(|_| cfg!(windows)).map(|library| format!("{library}.dll"));
+        let name = self.catalog.method(method).map_or_else(|| method.to_string(), |m| m.friendly_name.clone());
+        let needed = library.into_iter().chain(crate::sdk::required_data(method).map(str::to_string));
+        missing_file(&location.sdk_dir, &name, needed)
+    }
+
+    /// Why the request in JSON-In will not work with the product it names, when the method is
+    /// for another kind of product, and the category to look in instead.
+    fn category_warning(&self) -> Option<(String, i64)> {
+        let method = crate::sdk::method_of(&self.request_text)?;
+        if !self.catalog.takes_product(method) {
+            return None;
+        }
+        let product = match crate::sdk::signature_of(&self.request_text) {
+            // A signature typed by hand for a product that was not found is not judged.
+            Some(signature) => Some(self.products.iter().find(|p| p.signature == signature)?),
+            None => None,
+        };
+        let name = self.catalog.method(method).map_or_else(|| method.to_string(), |m| m.friendly_name.clone());
+        category_warning(&name, &self.catalog.categories_for(method), product)
+    }
+
     fn console(&mut self, ui: &mut egui::Ui) {
         let mut example: Option<ModuleMethod> = None;
         let mut run = false;
@@ -1576,6 +1612,39 @@ impl App {
             } else if let Some(reason) = blocked {
                 ui.add_space(6.0);
                 message_box(ui, reason, INK, egui::Color32::from_rgb(0xff, 0xfb, 0xeb));
+            } else if let Some(failure) = self.failure.as_ref().filter(|_| self.sent.as_ref() == Some(&self.request_text)) {
+                ui.add_space(6.0);
+                message_box(ui, failure, INK, egui::Color32::from_rgb(0xff, 0xfb, 0xeb));
+            }
+            if let Some(missing) = self.missing_file() {
+                ui.add_space(6.0);
+                message_box(ui, &format!("⚠  {missing}"), INK, egui::Color32::from_rgb(0xff, 0xfb, 0xeb));
+            }
+            // Shown as well as the failure it explains.
+            if let Some((warning, category)) = self.category_warning() {
+                ui.add_space(6.0);
+                let found = self.products.iter().filter(|p| p.categories.contains(&category)).count();
+                let title = self.catalog.category_name(category);
+                let warning = if found == 0 { format!("{warning} None was found on this computer.") } else { warning };
+                message_box(ui, &format!("⚠  {warning}"), INK, egui::Color32::from_rgb(0xff, 0xfb, 0xeb));
+                if found > 0 && self.category_filter != category {
+                    ui.add_space(4.0);
+                    if ui.add(secondary(&format!("Show {title} products ({found})"))).clicked() {
+                        self.search.clear();
+                        self.category_filter = category;
+                    }
+                }
+            }
+            if let (Some(method), true) = (crate::sdk::method_of(&self.request_text), self.ready()) {
+                ui.add_space(4.0);
+                let text = format!("Files needed: {}", crate::footprint::summary(&crate::footprint::needed(method), &self.sizes));
+                if ui
+                    .link(RichText::new(text).color(BLUE).size(12.5))
+                    .on_hover_text("List the files and sizes for every function")
+                    .clicked()
+                {
+                    self.open_files();
+                }
             }
             ui.add_space(8.0);
 
@@ -1641,6 +1710,82 @@ impl App {
         if run {
             self.run_request(false);
         }
+    }
+
+    fn open_files(&mut self) {
+        self.sizes = self.sdk_dir().map(|folder| crate::footprint::sizes(&folder)).unwrap_or_default();
+        self.show_files = true;
+    }
+
+    /// Lists the SDK files each function needs, with their sizes in the SDK folder.
+    fn files_window(&mut self, ctx: &egui::Context) {
+        use crate::footprint::{needed, size, summary, union, Needed};
+        if !self.show_files {
+            return;
+        }
+        let sizes = &self.sizes;
+        let table = |ui: &mut egui::Ui, id: &str, files: &[Needed]| {
+            egui::Grid::new(id).num_columns(3).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                for file in files {
+                    ui.label(RichText::new(&file.file).monospace().size(12.5));
+                    match sizes.get(&file.file) {
+                        Some(bytes) => ui.label(size(*bytes)),
+                        None => ui.label(RichText::new("not downloaded").color(MUTED)),
+                    };
+                    ui.label(RichText::new(file.purpose).color(SLATE));
+                    ui.end_row();
+                }
+            });
+        };
+        let mut open = true;
+        let most = (ctx.screen_rect().size() - egui::vec2(60.0, 80.0)).max(egui::vec2(360.0, 260.0));
+        egui::Window::new("Files needed")
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(680.0_f32.min(most.x))
+            .max_size(most)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.spacing_mut().interact_size.y = 18.0;
+                ui.label(
+                    RichText::new("What to ship with an integration. Every total includes the SDK core files, so totals of several functions do not add up. Sizes are those in your SDK folder.")
+                        .color(SLATE),
+                );
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(most.y - 130.0).auto_shrink([false, true]).show(ui, |ui| {
+                    if let Some(method) = crate::sdk::method_of(&self.request_text) {
+                        let files = needed(method);
+                        ui.label(bold(&format!("{}: {}", self.catalog.method_label(method), summary(&files, sizes)), 15.0).color(INK));
+                        ui.add_space(4.0);
+                        table(ui, "files_selected", &files);
+                        ui.add_space(10.0);
+                        ui.separator();
+                    }
+                    for module in &self.catalog.modules {
+                        let all = union(module.methods.iter().map(|m| m.id));
+                        let title = format!("{}: {}", module_title(&module.name), summary(&all, sizes));
+                        egui::CollapsingHeader::new(bold(&title, 14.0).color(INK)).id_salt(("files", &module.name)).show(ui, |ui| {
+                            table(ui, &format!("files_{}", module.name), &all);
+                            ui.add_space(8.0);
+                            egui::Grid::new(format!("functions_{}", module.name)).num_columns(3).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
+                                for method in &module.methods {
+                                    let files = needed(method.id);
+                                    let extra: Vec<&str> = files.iter().filter(|f| !f.purpose.starts_with("SDK core")).map(|f| f.file.as_str()).collect();
+                                    ui.label(&method.name);
+                                    ui.label(summary(&files, sizes));
+                                    ui.label(
+                                        RichText::new(if extra.is_empty() { "core only".to_string() } else { format!("core + {}", extra.join(", ")) })
+                                            .color(SLATE)
+                                            .size(12.0),
+                                    );
+                                    ui.end_row();
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+        self.show_files = open;
     }
 
     /// Lists the SDK's modules as setup reported them: which loaded, which did not, and what
@@ -1894,7 +2039,7 @@ impl App {
         }
 
         let Some(method) = self.catalog.method(self.developer.method).cloned() else { return };
-        let changes_system = self.catalog.changes_system(method.id);
+        let changes_system = self.catalog.changes_system(method.id, &self.developer.params);
         let mut run = false;
 
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -1934,7 +2079,7 @@ impl App {
                     for param in &method.in_params {
                         ui.horizontal_wrapped(|ui| {
                             if ui.small_button("+").on_hover_text("Add to the parameters below").clicked() {
-                                add_param(&mut self.developer.params, &param.name, &param.kind);
+                                add_param(&mut self.developer.params, param);
                             }
                             ui.label(RichText::new(&param.name).monospace().strong());
                             ui.label(RichText::new(&param.kind).weak());
@@ -2535,13 +2680,17 @@ fn message_box(ui: &mut egui::Ui, text: &str, colour: egui::Color32, fill: egui:
         });
 }
 
+/// Whether a library serves only modules this tool leaves off its list.
+fn not_offered(library: &str) -> bool {
+    let library = library.to_ascii_lowercase();
+    ["libwainfection", "libwadriver", "libwadlp"].iter().any(|name| library.starts_with(name))
+}
+
 /// The SDK library a module on the left is served by, where it is one that can be missing.
-/// (The SDK package keeps each in a folder of its own: diagnostics, wadriver, advancedbrowser,
-/// netscan.)
+/// (The SDK package keeps each in a folder of its own: diagnostics, advancedbrowser, netscan.)
 fn module_library(module: &str) -> Option<&'static str> {
     match module {
         "DIAGNOSTIC" => Some("libwacollector"),
-        "WADRIVER" => Some("libwadriver"),
         "PRIVACY" => Some("libwaadbrowser"),
         "NETWORK SCAN" => Some("libwanetscan"),
         _ => None,
@@ -2644,7 +2793,6 @@ fn scan_state(facts: &ScanFacts) -> ScanState {
 fn module_title(name: &str) -> String {
     match name {
         "OESIS Framework CORE" => "OESIS Framework Core".into(),
-        "WADRIVER" => "WADriver".into(),
         "ANTI-SCREENCAPTURE" => "Anti-screen capture".into(),
         "ANTI-KEYLOGGER" => "Anti-keylogger".into(),
         other => {
@@ -2664,9 +2812,9 @@ fn module_icon(name: &str) -> &'static str {
         "COMPLIANCE" => "✔",
         "CLEANUP" => "🗑",
         "DEVICE INFO" => "🖥",
+        "PATCH MANAGEMENT" => "🔧",
         "VULNERABILITY" => "🐛",
         "DIAGNOSTIC" => "📈",
-        "WADRIVER" => "⚙",
         "PRIVACY" => "👁",
         "INFECTION" => "☣",
         "ANTI-SCREENCAPTURE" => "⛶",
@@ -2894,27 +3042,131 @@ fn json_tree(ui: &mut egui::Ui, id: egui::Id, value: &Value) {
 }
 
 /// Adds `name` to the JSON object in `params` with a placeholder of the right type.
-fn add_param(params: &mut String, name: &str, kind: &str) {
-    let mut object = match serde_json::from_str::<Value>(params.trim()) {
-        Ok(Value::Object(map)) => map,
-        _ => serde_json::Map::new(),
+fn add_param(params: &mut String, param: &crate::catalog::Param) {
+    let mut root = match serde_json::from_str::<Value>(params.trim()) {
+        Ok(value @ Value::Object(_)) => value,
+        _ => json!({}),
     };
-    if !object.contains_key(name) {
-        let kind = kind.to_ascii_lowercase();
-        let placeholder = if kind.starts_with("array") {
-            json!([])
-        } else if kind.contains("bool") {
-            json!(false)
-        } else if kind.contains("number") || kind.contains("int") {
-            json!(0)
-        } else if kind.contains("object") {
-            json!({})
-        } else {
-            json!("")
-        };
-        object.insert(name.to_string(), placeholder);
+    // A name such as "filter.start_time" is a field inside "filter". Where the outer input is
+    // an array of objects, it is a field of the array's first one.
+    let mut path: Vec<&str> = param.name.split('.').collect();
+    let last = path.pop().unwrap_or_default();
+    // The documentation writes "<name>" for a name of the caller's choosing.
+    let free = |part: &&str| part.contains('<') || part.contains("&lt;");
+    if !path.iter().any(free) && !free(&last) {
+        let mut at = Some(&mut root);
+        for part in path {
+            at = at.and_then(first_object).map(|object| object.entry(part).or_insert_with(|| json!({})));
+        }
+        if let Some(object) = at.and_then(first_object) {
+            object.entry(last).or_insert_with(|| placeholder(param));
+        }
     }
-    *params = serde_json::to_string_pretty(&Value::Object(object)).unwrap_or_else(|_| "{}".into());
+    *params = serde_json::to_string_pretty(&root).unwrap_or_else(|_| "{}".into());
+}
+
+/// The object itself, or the first object of an array, which is added to an empty array.
+fn first_object(value: &mut Value) -> Option<&mut serde_json::Map<String, Value>> {
+    match value {
+        Value::Object(object) => Some(object),
+        Value::Array(list) => {
+            if list.is_empty() {
+                list.push(json!({}));
+            }
+            list[0].as_object_mut()
+        }
+        _ => None,
+    }
+}
+
+/// A first value for an input: one the documentation names if it lists the words allowed,
+/// otherwise an empty one of the right type.
+fn placeholder(param: &crate::catalog::Param) -> Value {
+    let kind = param.kind.to_ascii_lowercase();
+    if kind.starts_with("array") {
+        json!([])
+    } else if kind.contains("bool") {
+        json!(false)
+    } else if kind.contains("number") || kind.contains("int") {
+        json!(0)
+    } else if kind.contains("object") {
+        json!({})
+    } else {
+        json!(allowed_word(&plain_text(&param.desc)).unwrap_or_default())
+    }
+}
+
+/// The warning for a method that works only with products of some categories, when `product`
+/// is in none of them, and the first of those categories.
+fn category_warning(method: &str, needed: &[&crate::catalog::Category], product: Option<&Product>) -> Option<(String, i64)> {
+    let first = needed.first()?;
+    if product.is_some_and(|p| needed.iter().any(|c| p.categories.contains(&c.id))) {
+        return None;
+    }
+    let names = needed.iter().map(|c| c.friendly_name.as_str()).collect::<Vec<_>>().join(" or ");
+    let chosen = match product {
+        Some(product) => format!("{} ({}) is not one.", product.name, product.signature),
+        None => "No product is selected.".to_string(),
+    };
+    Some((format!("{method} will not work: it needs a supported product in the {names} category. {chosen}"), first.id))
+}
+
+/// The first of the quoted words a description lists ("Should be 'enable' or 'disable'"), or
+/// 'default' where that is one of them.
+fn allowed_word(description: &str) -> Option<String> {
+    let mut words = Vec::new();
+    for quote in ['\'', '"'] {
+        for word in description.split(quote).skip(1).step_by(2) {
+            if !word.is_empty() && word.len() <= 24 && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+                words.push(word.to_string());
+            }
+        }
+        if !words.is_empty() {
+            break;
+        }
+    }
+    words.iter().find(|word| *word == "default").or(words.first()).cloned()
+}
+
+/// The message for the first file `method` needs that is not in the SDK folder.
+fn missing_file(folder: &std::path::Path, method: &str, mut needed: impl Iterator<Item = String>) -> Option<String> {
+    let file = needed.find(|file| !folder.join(file).is_file())?;
+    Some(if folder.join(update::PENDING).join(&file).is_file() {
+        format!("{method} needs {file}, which has been downloaded. Close the tool and start it again to use it.")
+    } else {
+        format!("{method} will not work yet: it needs {file}, which is not in the SDK folder. Press Update SDK to download it, then restart the tool.")
+    })
+}
+
+/// What a failed request's return code means, in words, and which inputs were left blank.
+fn failure_note(code: i64, request: &str) -> Option<String> {
+    if code >= 0 {
+        return None;
+    }
+    let meaning = match code {
+        -1066 => "The driver catalogue does not cover this computer's manufacturer. Virtual machines are not covered.".to_string(),
+        -1067 => "The driver catalogue covers this computer's manufacturer, but not this model.".to_string(),
+        -1026 => "The SDK does not support this function for the chosen product. Choose another product.".to_string(),
+        _ => crate::codes::meaning(code)?,
+    };
+    // "Invalid input" is most often an input the example left for the user.
+    let blank = if code == -20 { blank_inputs(request) } else { Vec::new() };
+    Some(if blank.is_empty() { meaning } else { format!("{meaning} Fill in: {}.", blank.join(", ")) })
+}
+
+/// The names of the inputs a request leaves blank.
+fn blank_inputs(request: &str) -> Vec<String> {
+    fn walk(value: &Value, name: &str, found: &mut Vec<String>) {
+        match value {
+            Value::String(text) if text.is_empty() => found.push(name.to_string()),
+            Value::Object(object) => object.iter().for_each(|(key, value)| walk(value, key, found)),
+            Value::Array(list) => list.iter().for_each(|value| walk(value, name, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(&serde_json::from_str(request).unwrap_or(Value::Null), "", &mut found);
+    found
 }
 
 #[cfg(test)]
@@ -3013,6 +3265,92 @@ mod tests {
         let problem = module_problem(&modules, "NETWORK SCAN").expect("flagged");
         assert!(problem.contains("libwanetscan.dll") && problem.contains("WAAPI_ERROR_COMPONENT_NOT_DEPLOYED"), "{problem}");
         assert_eq!(module_problem(&modules, "COMPLIANCE"), None);
-        assert_eq!(module_problem(&modules, "WADRIVER"), None);
+        assert_eq!(module_problem(&modules, "PRIVACY"), None);
+    }
+
+    fn example(params: &[(&str, &str, &str)]) -> Value {
+        let mut text = "{}".to_string();
+        for (name, kind, desc) in params {
+            let param = crate::catalog::Param {
+                name: name.to_string(),
+                kind: kind.to_string(),
+                desc: desc.to_string(),
+                optional: false,
+            };
+            add_param(&mut text, &param);
+        }
+        serde_json::from_str(&text).unwrap()
+    }
+
+    #[test]
+    fn examples_use_a_word_the_documentation_allows() {
+        let operation = "The operation to be done. Should be <code>'enable'</code> or <code>'disable'</code>.";
+        assert_eq!(example(&[("operation", "string", operation)]), json!({"operation": "enable"}));
+        // Not the full scan, where there is a default.
+        assert_eq!(allowed_word("'full' for full system scans, 'default' for a default scan").as_deref(), Some("default"));
+        assert_eq!(allowed_word("Use \"generic\" for framework-agnostic reporting").as_deref(), Some("generic"));
+        assert_eq!(allowed_word("The vendor's file, and the user's path"), None);
+        assert_eq!(allowed_word("Path to the installer"), None);
+    }
+
+    #[test]
+    fn examples_nest_the_fields_of_an_object() {
+        let request = example(&[("filter", "object", ""), ("filter.start_time", "string", ""), ("delete_all", "boolean", "")]);
+        assert_eq!(request, json!({"filter": {"start_time": ""}, "delete_all": false}));
+        let request = example(&[("cookies", "array<object>", ""), ("cookies.cookie_name", "string", ""), ("cookies.cookie_url", "string", "")]);
+        assert_eq!(request, json!({"cookies": [{"cookie_name": "", "cookie_url": ""}]}));
+        assert_eq!(example(&[("include", "object", ""), ("include.&lt;name&gt;", "boolean", "")]), json!({"include": {}}));
+    }
+
+    #[test]
+    fn a_product_of_the_wrong_category_is_warned_about() {
+        let catalog = Catalog::load();
+        let id = |name: &str| catalog.categories.iter().find(|c| c.friendly_name == name).unwrap().id;
+        let product = |categories: Vec<i64>| -> Product {
+            serde_json::from_value(json!({"signature": 41, "name": "Google Chrome", "vendor": "Google", "sig_name": "Google Chrome", "categories": categories, "version": null})).unwrap()
+        };
+        let warn = |method: i64, product: Option<&Product>| category_warning("M", &catalog.categories_for(method), product);
+
+        let (text, category) = warn(1015, Some(&product(vec![id("Browser")]))).expect("SetFirewallState on a browser");
+        assert!(text.contains("Firewall category") && text.contains("Google Chrome (41) is not one"), "{text}");
+        assert_eq!(category, id("Firewall"));
+        assert!(warn(1015, None).unwrap().0.contains("No product is selected"));
+        assert_eq!(warn(1015, Some(&product(vec![id("Browser"), id("Firewall")]))), None);
+        // Any product will do for GetVersion and Uninstall.
+        assert_eq!(warn(100, Some(&product(vec![]))), None);
+        assert_eq!(warn(40000, Some(&product(vec![]))), None);
+        // The categories the SDK documentation gives.
+        assert_eq!(warn(1016, None).unwrap().1, id("Patch Management"));
+        assert_eq!(warn(1033, None).unwrap().1, id("Encryption"));
+    }
+
+    #[test]
+    fn a_missing_file_is_named_until_it_is_there() {
+        let folder = std::env::temp_dir().join(format!("oesis-missing-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join(update::PENDING)).unwrap();
+        let message = || missing_file(&folder, "M", ["driv.dat".to_string()].into_iter());
+        assert!(message().unwrap().contains("needs driv.dat, which is not in the SDK folder. Press Update SDK"));
+        std::fs::write(folder.join(update::PENDING).join("driv.dat"), "x").unwrap();
+        assert!(message().unwrap().contains("start it again"));
+        std::fs::write(folder.join("driv.dat"), "x").unwrap();
+        assert_eq!(message(), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(crate::sdk::required_data(50902), cfg!(windows).then_some("patch_driver_firmware.dat"));
+        assert_eq!(crate::sdk::required_data(100), None);
+    }
+
+    #[test]
+    fn a_failure_is_put_in_words() {
+        assert_eq!(failure_note(0, "{}"), None);
+        assert!(failure_note(-1066, "{}").unwrap().contains("Virtual machines are not covered"));
+        assert!(failure_note(-20, r#"{"input":{"method":50301,"path":""}}"#).unwrap().ends_with("Fill in: path."));
+        assert!(failure_note(-1026, "{}").unwrap().contains("Choose another product"));
+        assert_eq!(failure_note(-987_654, "{}"), None);
+    }
+
+    #[test]
+    fn blank_inputs_are_named() {
+        assert_eq!(blank_inputs(r#"{"input":{"method":50301,"path":"","filter":{"start_time":""},"timeout":0}}"#), ["path", "start_time"]);
+        assert!(blank_inputs(r#"{"input":{"method":1}}"#).is_empty());
     }
 }

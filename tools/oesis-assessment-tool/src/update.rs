@@ -113,6 +113,20 @@ enum Kind {
     Analog,
 }
 
+/// The data files the SDK uses on a platform.
+fn data_files(os: &str) -> &'static [&'static str] {
+    match os {
+        "Windows" => &["ap_checksum.dat", "patch.dat", "v2mod.dat", "wiv-lite.dat", "wuov2.dat", "patch_driver_firmware.dat", "driv.dat"],
+        "Mac" => &["ap_checksum_mac.dat", "patch_mac.dat", "v2mod.dat", "mav.dat"],
+        _ => &["ap_checksum.dat", "patch_linux.dat", "v2mod.dat", "liv.dat"],
+    }
+}
+
+/// Recorded beside the archive sizes: which set of files `wanted` keeps. Raise the revision when
+/// that set grows, so that folders filled before then are filled again.
+const CONTENTS: &str = "contents";
+const CONTENTS_REVISION: u64 = 3;
+
 /// The client file name an archive entry should be saved as, or None to leave it in the archive.
 fn wanted(kind: Kind, entry: &str, platform: &Platform) -> Option<String> {
     let entry = entry.replace('\\', "/");
@@ -128,7 +142,16 @@ fn wanted(kind: Kind, entry: &str, platform: &Platform) -> Option<String> {
     let cpu = platform.cpu;
     let keep = match (kind, platform.descriptor) {
         (Kind::Sdk, "Windows") => {
-            ["detection", "manageability", "vulnerability", "deviceinfo", "removal"]
+            [
+                "detection",
+                "manageability",
+                "vulnerability",
+                "deviceinfo",
+                "removal",
+                "netscan",
+                "diagnostics",
+                "advancedbrowser",
+            ]
                 .iter()
                 .any(|module| directly_in(&format!("bin/{module}/{cpu}/release")))
                 // The libraries and their helper processes; not the tools shipped beside them.
@@ -148,11 +171,7 @@ fn wanted(kind: Kind, entry: &str, platform: &Platform) -> Option<String> {
         (Kind::Compliance, "Mac") => entry.ends_with("compliance/mac/bin/libwaresource.dylib"),
         (Kind::Compliance, _) => entry.ends_with(&format!("compliance/linux/bin/{cpu}/libwaresource.so")),
         (Kind::Analog, os) => {
-            let names: &[&str] = match os {
-                "Windows" => &["ap_checksum.dat", "patch.dat", "v2mod.dat", "wiv-lite.dat", "wuov2.dat"],
-                "Mac" => &["ap_checksum_mac.dat", "patch_mac.dat", "v2mod.dat", "mav.dat"],
-                _ => &["ap_checksum.dat", "patch_linux.dat", "v2mod.dat", "liv.dat"],
-            };
+            let names = data_files(os);
             (names.contains(&name.as_str()) && directly_in("analog/client"))
                 // The Windows offline update delta sits in a dated subfolder.
                 || (os == "Windows" && name == "wuov2_delta.dat" && entry.contains("analog/client/"))
@@ -204,8 +223,9 @@ fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize
 
     let status_file = plan.target.join(STATUS);
     let mut sizes: BTreeMap<String, u64> = std::fs::read_to_string(&status_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
-    // A folder that lost its library is refilled whatever the record says.
-    let complete = plan.target.join(crate::sdk::LIBRARY_NAME).is_file();
+    // A folder that lost its library is refilled whatever the record says, and so is one filled
+    // by a version of this tool that kept fewer files.
+    let complete = plan.target.join(crate::sdk::LIBRARY_NAME).is_file() && sizes.get(CONTENTS) == Some(&CONTENTS_REVISION);
 
     let mut files = 0;
     for download in &downloads {
@@ -215,7 +235,25 @@ fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize
             continue;
         }
         let archive = archives.join(download.key.replace('/', "_"));
-        fetch(&agent, download, &archive, remote, report)?;
+        if let Err(error) = fetch(&agent, download, &archive, remote, report) {
+            let _ = std::fs::remove_file(&archive);
+            if download.kind != Kind::Analog {
+                return Err(error);
+            }
+            // Not every token may download the whole catalogue. Its data files are also served
+            // one by one. Nothing is recorded, so the next update tries the archive again.
+            report(Progress::Step(format!("{error}. Fetching its data files one by one")));
+            let (fetched, refused) = fetch_data_files(&agent, &link, &platform, &archives, &pending, report);
+            if fetched == 0 {
+                return Err(error);
+            }
+            if !refused.is_empty() {
+                report(Progress::Step(format!("Not available with this token: {}", refused.join(", "))));
+            }
+            files += fetched;
+            sizes.remove(&download.key);
+            continue;
+        }
         let size = std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
 
         report(Progress::Step(format!("Unpacking {}", download.key)));
@@ -244,6 +282,12 @@ fn update(plan: &Plan, token: &str, report: &impl Fn(Progress)) -> Result<(usize
     } else {
         let _ = std::fs::remove_dir(&pending);
     }
+    // Saying "updated" about a folder the SDK cannot be loaded from would only hide the fault.
+    let library = crate::sdk::LIBRARY_NAME;
+    if !plan.target.join(library).is_file() && !pending.join(library).is_file() {
+        return Err(format!("The download finished, but {library} is not in {}.", plan.target.display()));
+    }
+    sizes.insert(CONTENTS.into(), CONTENTS_REVISION);
     if let Ok(text) = serde_json::to_string_pretty(&sizes) {
         let _ = std::fs::write(&status_file, text);
     }
@@ -287,6 +331,30 @@ fn remote_size(agent: &ureq::Agent, url: &str) -> Option<u64> {
         Some(range) => range.rsplit('/').next()?.trim().parse().ok(),
         None => response.header("Content-Length")?.trim().parse().ok(),
     }
+}
+
+/// Downloads a platform's data files singly into `into`. Returns how many arrived, and the
+/// names of those that did not.
+fn fetch_data_files(agent: &ureq::Agent, link: &impl Fn(&str) -> String, platform: &Platform, archives: &Path, into: &Path, report: &impl Fn(Progress)) -> (usize, Vec<&'static str>) {
+    let mut fetched = 0;
+    let mut refused = Vec::new();
+    for &name in data_files(platform.descriptor) {
+        let download = Download {
+            key: name.to_string(),
+            url: link(name),
+            sha256: None,
+            kind: Kind::Analog,
+        };
+        // Moved into place only when whole.
+        let partial = archives.join(name);
+        if fetch(agent, &download, &partial, None, report).is_ok() && std::fs::rename(&partial, into.join(name)).is_ok() {
+            fetched += 1;
+        } else {
+            let _ = std::fs::remove_file(&partial);
+            refused.push(name);
+        }
+    }
+    (fetched, refused)
 }
 
 fn fetch(agent: &ureq::Agent, download: &Download, archive: &Path, expected: Option<u64>, report: &impl Fn(Progress)) -> Result<(), String> {
@@ -335,6 +403,13 @@ fn fetch(agent: &ureq::Agent, download: &Download, archive: &Path, expected: Opt
 }
 
 /// Copies the client files out of an archive into `into`. Returns how many.
+/// Makes `link` a link to `target`, replacing what has that name.
+#[cfg(unix)]
+fn make_link(target: &Path, link: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_file(link);
+    std::os::unix::fs::symlink(target, link).map_err(|e| format!("Cannot write {}: {e}", link.display()))
+}
+
 fn unpack(archive: &Path, kind: Kind, platform: &Platform, into: &Path) -> Result<usize, String> {
     let broken = |e: &dyn std::fmt::Display| format!("{} could not be unpacked: {e}", archive.display());
     let mut count = 0;
@@ -349,10 +424,22 @@ fn unpack(archive: &Path, kind: Kind, platform: &Platform, into: &Path) -> Resul
         let mut tar = tar::Archive::new(file);
         for entry in tar.entries().map_err(|e| broken(&e))? {
             let mut entry = entry.map_err(|e| broken(&e))?;
+            let path = entry.path().map_err(|e| broken(&e))?.to_string_lossy().into_owned();
+            // The Linux libraries are files such as libwaapi.so.4.3.1.0, reached through links
+            // named libwaapi.so.4 and libwaapi.so. All of them end up in the one folder.
+            #[cfg(unix)]
+            if entry.header().entry_type().is_symlink() || entry.header().entry_type().is_hard_link() {
+                let target = entry.link_name().map_err(|e| broken(&e))?.and_then(|to| to.file_name().map(PathBuf::from));
+                if let (Some(name), Some(target)) = (wanted(kind, &path, platform), target) {
+                    if target != Path::new(&name) {
+                        make_link(&target, &into.join(&name))?;
+                    }
+                }
+                continue;
+            }
             if !entry.header().entry_type().is_file() {
                 continue;
             }
-            let path = entry.path().map_err(|e| broken(&e))?.to_string_lossy().into_owned();
             if let Some(name) = wanted(kind, &path, platform) {
                 save(&name, &mut entry)?;
                 #[cfg(unix)]
@@ -387,10 +474,17 @@ pub fn apply_pending(sdk_dir: &Path, patience: Duration) -> Result<(), String> {
     let started = Instant::now();
     for entry in entries.flatten() {
         let from = entry.path();
+        let to = sdk_dir.join(entry.file_name());
+        // A link moves as a link: the file it names may already have been moved.
+        #[cfg(unix)]
+        if let Ok(target) = std::fs::read_link(&from) {
+            make_link(&target, &to)?;
+            let _ = std::fs::remove_file(&from);
+            continue;
+        }
         if !from.is_file() {
             continue;
         }
-        let to = sdk_dir.join(entry.file_name());
         loop {
             match std::fs::copy(&from, &to) {
                 Ok(_) => {
@@ -415,5 +509,61 @@ fn describe(error: &ureq::Error) -> String {
             Some(message) => format!("{} ({message})", transport.kind()),
             None => transport.kind().to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_updates_keep_the_optional_libraries_and_driver_data() {
+        let windows = Platform { descriptor: "Windows", cpu: "x64" };
+        let keeps = |kind: Kind, entry: &str| wanted(kind, entry, &windows).is_some();
+        for (folder, library) in [
+            ("netscan", "libwanetscan"),
+            ("diagnostics", "libwacollector"),
+            ("advancedbrowser", "libwaadbrowser"),
+            ("detection", "libwaapi"),
+        ] {
+            assert!(keeps(Kind::Sdk, &format!("windows/bin/{folder}/x64/release/{library}.dll")), "{library}");
+        }
+        assert!(!keeps(Kind::Sdk, "windows/bin/netscan/arm64/release/libwanetscan.dll"));
+        assert!(!keeps(Kind::Sdk, "windows/bin/wadriver/x64/release/libwadriver.dll"));
+        for data in ["patch_driver_firmware.dat", "driv.dat", "patch.dat"] {
+            assert!(keeps(Kind::Analog, &format!("analog/client/{data}")), "{data}");
+        }
+        assert!(!keeps(Kind::Analog, "analog/server/driver_firmware_patch_aggregation.json"));
+    }
+
+    // The SDK's Linux libraries are found through links; without them nothing loads.
+    #[cfg(unix)]
+    #[test]
+    fn linux_library_links_survive_the_update() {
+        let folder = std::env::temp_dir().join(format!("oesis-links-{}", std::process::id()));
+        let pending = folder.join(PENDING);
+        std::fs::create_dir_all(&pending).unwrap();
+        let archive = folder.join("sdk.tar");
+        let mut tar = tar::Builder::new(File::create(&archive).unwrap());
+        let at = |name: &str| format!("OESIS/bin/detection/x64/release/{name}");
+        for (name, target) in [("libwaapi.so", "libwaapi.so.4"), ("libwaapi.so.4", "libwaapi.so.4.3.1.0")] {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_size(0);
+            tar.append_link(&mut header, at(name), target).unwrap();
+        }
+        let mut header = tar::Header::new_gnu();
+        header.set_size(7);
+        header.set_mode(0o755);
+        tar.append_data(&mut header, at("libwaapi.so.4.3.1.0"), &b"library"[..]).unwrap();
+        tar.finish().unwrap();
+
+        let linux = Platform { descriptor: "Linux", cpu: "x64" };
+        assert_eq!(unpack(&archive, Kind::Sdk, &linux, &pending).unwrap(), 1);
+        apply_pending(&folder, Duration::from_secs(1)).unwrap();
+        assert_eq!(std::fs::read(folder.join("libwaapi.so")).unwrap(), b"library");
+        assert_eq!(std::fs::read_link(folder.join("libwaapi.so")).unwrap(), Path::new("libwaapi.so.4"));
+        assert!(!pending.exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
