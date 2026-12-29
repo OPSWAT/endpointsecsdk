@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::Duration;
 
 use crate::sdk::{Call, Sdk, SdkLocation};
 
@@ -42,7 +43,14 @@ pub fn memory_now() -> Option<u64> {
 
 pub enum Request {
     Setup,
-    Invoke { tag: Tag, label: String, json: String, urgent: bool },
+    Invoke {
+        tag: Tag,
+        label: String,
+        json: String,
+        urgent: bool,
+    },
+    /// Shuts the SDK down, then answers.
+    Stop(Sender<()>),
 }
 
 pub enum Event {
@@ -71,6 +79,14 @@ impl Engine {
     pub fn send(&self, request: Request) {
         let _ = self.requests.send(request);
     }
+
+    /// Shuts the SDK down before the program ends. A call still running cannot be stopped, so
+    /// this waits no longer than `patience`. Returns whether the SDK was shut down.
+    pub fn stop(&self, patience: Duration) -> bool {
+        let (done, stopped) = channel();
+        self.send(Request::Stop(done));
+        stopped.recv_timeout(patience).is_ok()
+    }
 }
 
 fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
@@ -92,6 +108,11 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
         let Some(request) = urgent.pop_front().or_else(|| background.pop_front()) else { continue };
 
         let event = match request {
+            Request::Stop(done) => {
+                drop(sdk);
+                let _ = done.send(());
+                return;
+            }
             Request::Setup => {
                 sdk = None; // tears the old one down first
                 match SdkLocation::find(None, None).and_then(Sdk::open) {
@@ -141,6 +162,32 @@ fn worker(inbox: Receiver<Request>, outbox: Sender<Event>, wake: impl Fn()) {
 fn sort(request: Request, urgent: &mut VecDeque<Request>, background: &mut VecDeque<Request>) {
     match &request {
         Request::Invoke { urgent: false, .. } => background.push_back(request),
+        Request::Stop(_) => urgent.push_front(request),
         _ => urgent.push_back(request),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stopping_goes_before_waiting_requests() {
+        let invoke = |urgent| Request::Invoke {
+            tag: Tag::License,
+            label: String::new(),
+            json: String::new(),
+            urgent,
+        };
+        let (mut urgent, mut background) = (VecDeque::new(), VecDeque::new());
+        sort(invoke(true), &mut urgent, &mut background);
+        sort(invoke(false), &mut urgent, &mut background);
+        sort(Request::Stop(channel().0), &mut urgent, &mut background);
+        assert!(matches!(urgent.front(), Some(Request::Stop(_))));
+    }
+
+    #[test]
+    fn the_engine_stops_when_told_to() {
+        assert!(Engine::start(|| {}).stop(Duration::from_secs(5)));
     }
 }

@@ -109,13 +109,30 @@ pub fn run(startup: Startup, direct: bool) -> Result<(), String> {
     };
     let size = startup.size.unwrap_or((1240.0, 780.0));
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_min_inner_size([MIN_SIZE.0, MIN_SIZE.1]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([size.0, size.1])
+            .with_min_inner_size([MIN_SIZE.0, MIN_SIZE.1])
+            .with_icon(window_icon()),
         renderer: if direct { eframe::Renderer::Wgpu } else { eframe::Renderer::Glow },
         wgpu_options: direct_options(),
         ..Default::default()
     };
     let mut startup = Some(startup);
     eframe::run_native(TITLE, options, Box::new(move |cc| Ok(Box::new(App::new(cc, view, startup.take().unwrap_or_default()))))).map_err(|e| e.to_string())
+}
+
+/// The icon of the window, which macOS shows in the Dock. Without one, the window library's own is shown.
+fn window_icon() -> egui::IconData {
+    let size = egui::SizeHint::Size(256, 256);
+    let Ok(image) = egui_extras::image::load_svg_bytes_with_size(include_bytes!("../assets/icon.svg"), Some(size)) else {
+        return egui::IconData::default();
+    };
+    let rgba = image.pixels.iter().flat_map(|pixel| pixel.to_srgba_unmultiplied()).collect();
+    egui::IconData {
+        rgba,
+        width: image.size[0] as u32,
+        height: image.size[1] as u32,
+    }
 }
 
 /// How the window is drawn without OpenGL. Any adapter that can show the window will do, a
@@ -2395,6 +2412,20 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Runs however the window is closed, Quit in the macOS menu included.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.engine.stop(std::time::Duration::from_secs(2));
+        // The clean-up the SDK libraries do as a program ends crashes on macOS. Nothing is left
+        // to save by now, so end without it.
+        #[cfg(unix)]
+        {
+            extern "C" {
+                fn _exit(code: i32) -> !;
+            }
+            unsafe { _exit(0) }
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_events();
         self.poll_update();
@@ -2434,30 +2465,42 @@ fn bold(text: &str, size: f32) -> RichText {
 
 /// Uses the platform's own interface font, with a bold face, when it can be found.
 fn install_fonts(ctx: &egui::Context) {
-    let pairs: &[(&str, &str)] = if cfg!(windows) {
+    // Each face is a file and its place in that file: one file can hold a whole family.
+    type Face = (&'static str, u32);
+    let pairs: &[(Face, Face)] = if cfg!(windows) {
         &[
-            ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/seguisb.ttf"),
-            ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf"),
+            (("C:/Windows/Fonts/segoeui.ttf", 0), ("C:/Windows/Fonts/seguisb.ttf", 0)),
+            (("C:/Windows/Fonts/arial.ttf", 0), ("C:/Windows/Fonts/arialbd.ttf", 0)),
         ]
     } else if cfg!(target_os = "macos") {
-        &[("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf")]
+        // The system's San Francisco holds its weights in a form the window library cannot use.
+        &[
+            (("/System/Library/Fonts/HelveticaNeue.ttc", 0), ("/System/Library/Fonts/HelveticaNeue.ttc", 1)),
+            (("/System/Library/Fonts/Supplemental/Arial.ttf", 0), ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 0)),
+        ]
     } else {
         &[
-            ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            (("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0), ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0)),
             (
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", 0),
+                ("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", 0),
             ),
-            ("/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"),
+            (("/usr/share/fonts/dejavu/DejaVuSans.ttf", 0), ("/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", 0)),
         ]
+    };
+    let face = |(path, index): Face| {
+        std::fs::read(path).map(|font| egui::FontData {
+            index,
+            ..egui::FontData::from_owned(font)
+        })
     };
     let mut fonts = egui::FontDefinitions::default();
     let fallback = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
     let mut bold_family = fallback.clone();
-    for (regular, heavy) in pairs {
-        if let (Ok(regular), Ok(heavy)) = (std::fs::read(regular), std::fs::read(heavy)) {
-            fonts.font_data.insert("ui".into(), egui::FontData::from_owned(regular).into());
-            fonts.font_data.insert("ui-bold".into(), egui::FontData::from_owned(heavy).into());
+    for &(regular, heavy) in pairs {
+        if let (Ok(regular), Ok(heavy)) = (face(regular), face(heavy)) {
+            fonts.font_data.insert("ui".into(), regular.into());
+            fonts.font_data.insert("ui-bold".into(), heavy.into());
             fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui".into());
             bold_family.insert(0, "ui-bold".into());
             break;
@@ -2604,12 +2647,18 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool, warning:
     }
     let colour = if selected { BLUE } else { SLATE };
     painter.text(rect.left_center() + egui::vec2(26.0, 0.0), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(17.0), colour);
-    let font = if selected {
-        egui::FontId::new(15.0, egui::FontFamily::Name("bold".into()))
-    } else {
-        egui::FontId::proportional(15.0)
-    };
-    painter.text(rect.left_center() + egui::vec2(52.0, 0.0), egui::Align2::LEFT_CENTER, title, font, if warning { SLATE } else { INK });
+    const INDENT: f32 = 52.0;
+    let family = if selected { egui::FontFamily::Name("bold".into()) } else { egui::FontFamily::Proportional };
+    let ink = if warning { SLATE } else { INK };
+    // The fonts differ in width from system to system: a title too long for its row is drawn smaller.
+    let room = rect.width() - INDENT - if warning { 26.0 } else { 8.0 };
+    let mut size = 15.0;
+    let mut galley = painter.layout_no_wrap(title.to_string(), egui::FontId::new(size, family.clone()), ink);
+    while galley.size().x > room && size > 10.0 {
+        size -= 0.5;
+        galley = painter.layout_no_wrap(title.to_string(), egui::FontId::new(size, family.clone()), ink);
+    }
+    painter.galley(egui::pos2(rect.left() + INDENT, rect.center().y - galley.size().y / 2.0), galley, ink);
     if warning {
         painter.text(rect.right_center() - egui::vec2(14.0, 0.0), egui::Align2::CENTER_CENTER, "⚠", egui::FontId::proportional(14.0), AMBER);
     }
