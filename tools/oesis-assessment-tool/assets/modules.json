@@ -63,10 +63,6 @@
     "name": "GetLicenseInfo"
    },
    {
-    "id": 3,
-    "name": "UpdateLicenseInfo"
-   },
-   {
     "id": 4,
     "name": "GetDeviceIdentity"
    },
@@ -81,10 +77,6 @@
    {
     "id": 110,
     "name": "GetUninstallHive"
-   },
-   {
-    "id": 1032,
-    "name": "FetchRemoteData"
    },
    {
     "id": 1024,
@@ -316,11 +308,15 @@
    {
     "id": 30013,
     "name": "GetPhysicalDiskInformation"
+   },
+   {
+    "id": 50901,
+    "name": "CollectDeviceInventory"
    }
   ]
  },
  {
-  "name": "VULNERABILITY",
+  "name": "PATCH MANAGEMENT",
   "methods": [
    {
     "id": 50300,
@@ -334,6 +330,47 @@
     "id": 50500,
     "name": "GetProductPatchLevel"
    },
+   {
+    "id": 50550,
+    "name": "GetSystemPatchLevel"
+   },
+   {
+    "id": 50200,
+    "name": "DownloadDatabase"
+   },
+   {
+    "id": 50302,
+    "name": "LoadPatchDatabase"
+   },
+   {
+    "id": 50304,
+    "name": "GetPatchDatabaseInfo"
+   },
+   {
+    "id": 50305,
+    "name": "InstallPackage"
+   },
+   {
+    "id": 50306,
+    "name": "GetPackages"
+   },
+   {
+    "id": 50900,
+    "name": "LoadDriverFirmwareDatabase"
+   },
+   {
+    "id": 50902,
+    "name": "DetectDriverFirmwarePatches"
+   },
+   {
+    "id": 50903,
+    "name": "InstallDriverFirmwareUpdate"
+   }
+  ]
+ },
+ {
+  "name": "VULNERABILITY",
+  "methods": [
    {
     "id": 50501,
     "name": "DefinitionsSourceCheck"
@@ -359,10 +396,6 @@
     "name": "GetSupportedCVEs"
    },
    {
-    "id": 50550,
-    "name": "GetSystemPatchLevel"
-   },
-   {
     "id": 50701,
     "name": "LoadHashDatabase"
    },
@@ -371,48 +404,12 @@
     "name": "QueryHashVuln"
    },
    {
-    "id": 50200,
-    "name": "DownloadDatabase"
-   },
-   {
-    "id": 50302,
-    "name": "LoadPatchDatabase"
-   },
-   {
-    "id": 50304,
-    "name": "GetPatchDatabaseInfo"
-   },
-   {
-    "id": 50305,
-    "name": "InstallPackage"
-   },
-   {
-    "id": 50306,
-    "name": "GetPackages"
-   },
-   {
     "id": 50509,
     "name": "GetSystemVulnerabilities"
    },
    {
     "id": 50520,
     "name": "ConsumeOfflineVmodDatabase"
-   },
-   {
-    "id": 50900,
-    "name": "LoadDriverFirmwareDatabase"
-   },
-   {
-    "id": 50901,
-    "name": "CollectDeviceInventory"
-   },
-   {
-    "id": 50902,
-    "name": "DetectDriverFirmwarePatches"
-   },
-   {
-    "id": 50903,
-    "name": "InstallDriverFirmwareUpdate"
    },
    {
     "id": 50904,
@@ -442,83 +439,6 @@
    {
     "id": 60005,
     "name": "Diagnose"
-   }
-  ]
- },
- {
-  "name": "WADRIVER",
-  "methods": [
-   {
-    "id": 29001,
-    "name": "ManageDriver"
-   },
-   {
-    "id": 29003,
-    "name": "UseDriverToForceCopyFile"
-   },
-   {
-    "id": 29010,
-    "name": "DriverConnect"
-   },
-   {
-    "id": 29011,
-    "name": "DriverDisconnect"
-   },
-   {
-    "id": 29012,
-    "name": "DriverStatus"
-   },
-   {
-    "id": 29013,
-    "name": "DriverUninstall"
-   },
-   {
-    "id": 29014,
-    "name": "DriverAutoBlock"
-   },
-   {
-    "id": 29015,
-    "name": "DriverBlock"
-   },
-   {
-    "id": 29017,
-    "name": "DriverCopyFile"
-   },
-   {
-    "id": 29018,
-    "name": "DriverDeleteFile"
-   },
-   {
-    "id": 29019,
-    "name": "DriverListDirectory"
-   },
-   {
-    "id": 29020,
-    "name": "DriverReadFile"
-   },
-   {
-    "id": 29021,
-    "name": "DriverMakeDirectory"
-   },
-   {
-    "id": 29022,
-    "name": "DriverRenamePath"
-   },
-   {
-    "id": 29023,
-    "name": "DriverIsLocked"
-   },
-   {
-    "id": 29004,
-    "name": "UseDriverToForceDeleteFile"
-   },
-   {
-    "id": 29005,
-    "name": "QueryDriverForFileSystem"
-   },
-   {
-    "id": 29006,
-    "name": "UseDriverToManageUSBDevice"
    }
   ]
  },

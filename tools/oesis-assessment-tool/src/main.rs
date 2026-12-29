@@ -11,6 +11,7 @@ mod cli;
 mod codes;
 mod docs;
 mod engine;
+mod footprint;
 mod model;
 mod sdk;
 mod update;
