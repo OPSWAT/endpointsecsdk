@@ -29,7 +29,6 @@ use crate::model::{self, Product};
 use crate::sdk::{build_request, SdkLocation};
 use crate::update::{self, Progress};
 
-const DOCS: &str = crate::docs::SITE;
 /// The online API documentation, one page per method (the one OESIS Explorer links to).
 const API_DOCS: &str = "https://software.opswat.com/OESIS_V4/api_documentation/";
 
@@ -182,7 +181,7 @@ const NARROW: f32 = 780.0;
 /// in a smaller one they take the console's place, so nothing is squeezed or covered.
 const DETAILS_BESIDE: f32 = 1500.0;
 
-const SIDEBAR_WIDTH: f32 = 264.0;
+const SIDEBAR_WIDTH: f32 = 288.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -1062,6 +1061,8 @@ impl App {
                         ui.add_space(10.0);
                         ui.label(bold("OESIS", 22.0).color(BLUE));
                         ui.label(RichText::new("Assessment Tool").color(MUTED).size(15.0));
+                        ui.add_space(4.0);
+                        ui.hyperlink_to(bold("SDK documentation", 13.5).color(BLUE), API_DOCS).on_hover_text("Open the OESIS SDK documentation");
                     });
                 });
                 ui.add_space(22.0);
@@ -1081,14 +1082,14 @@ impl App {
                                 "Methods from the built-in list"
                             };
                             ui.label(RichText::new(source).color(MUTED).size(11.5));
-                            ui.add_space(12.0);
-                            ui.hyperlink_to(bold("Help", 14.0).color(BLUE), format!("{DOCS}index.html"));
                         });
                     });
                 });
 
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
+                    // The scroll bar is drawn over the right edge; keep the rows clear of it.
+                    ui.set_max_width(ui.available_width() - 14.0);
                     for (index, module) in self.catalog.modules.iter().enumerate() {
                         let open = self.module == index;
                         let title = format!("{}  ({})", module_title(&module.name), module.methods.len());
@@ -1307,7 +1308,11 @@ impl App {
     }
 
     fn logs_button(&mut self, ui: &mut egui::Ui) {
-        if ui.add(secondary("Logs")).on_hover_text(format!("Open the log folder\n{}", log_folder().display())).clicked() {
+        if ui
+            .add(secondary("Logs").min_size(egui::vec2(0.0, HEADER_BUTTON.y)))
+            .on_hover_text(format!("Open the log folder\n{}", log_folder().display()))
+            .clicked()
+        {
             let folder = log_folder();
             let _ = std::fs::create_dir_all(&folder);
             open_path(&folder);
@@ -1316,8 +1321,12 @@ impl App {
 
     fn update_button(&mut self, ui: &mut egui::Ui) {
         if self.update.is_some() {
-            ui.add_enabled(false, secondary("Updating…"));
-        } else if ui.add(secondary("⬇  Update SDK")).on_hover_text("Download the latest SDK and Analog catalogue data").clicked() {
+            ui.add_enabled(false, secondary("Updating…").min_size(HEADER_BUTTON));
+        } else if ui
+            .add(secondary("⬇  Update SDK").min_size(HEADER_BUTTON))
+            .on_hover_text("Download the latest SDK and Analog catalogue data")
+            .clicked()
+        {
             self.start_update();
         }
     }
@@ -1325,7 +1334,7 @@ impl App {
     /// Rescan waits until the scan under way has finished, versions included.
     fn rescan_button(&mut self, ui: &mut egui::Ui) {
         let free = self.ready() && !self.scan_busy();
-        let button = primary_button(ui, "⟳  Rescan", free);
+        let button = primary_button(ui, "⟳  Rescan", free, HEADER_BUTTON);
         let button = if self.scan_busy() { button.on_hover_text("A scan is under way") } else { button };
         if button.clicked() && free {
             self.scan();
@@ -1575,10 +1584,17 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(bold("API Console", if narrow { 20.0 } else { 24.0 }).color(INK));
                 ui.separator();
-                let chip = egui::Button::new(bold("ℹ  Example payloads", 14.0).color(BLUE))
-                    .fill(CHIP)
-                    .stroke(egui::Stroke::NONE)
-                    .corner_radius(6.0);
+                let title = if self.example.is_some() { "ℹ  Example inputs for:" } else { "ℹ  Example inputs" };
+                let mut about = String::new();
+                if let Some(method) = crate::sdk::method_of(&self.request_text).and_then(|id| self.catalog.method(id)) {
+                    about = format!("{} (method {})\n", method.friendly_name, method.id);
+                    if !method.brief.is_empty() {
+                        about += &format!("{}\n", method.brief);
+                    }
+                    about.push('\n');
+                }
+                about += "Click to pick a method. JSON-In is filled with an example input for it.";
+                let chip = egui::Button::new(bold(title, 14.0).color(BLUE)).fill(CHIP).stroke(egui::Stroke::NONE).corner_radius(6.0);
                 egui::menu::menu_custom_button(ui, chip, |ui| {
                     ui.set_min_width(240.0);
                     let module = &self.catalog.modules[self.module];
@@ -1594,10 +1610,12 @@ impl App {
                             ui.label(RichText::new("No examples for this module yet").color(MUTED));
                         }
                     });
-                });
+                })
+                .response
+                .on_hover_text(about);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let can_run = self.ready() && !self.running && blocked.is_none();
-                    let button = primary_button(ui, "▶  Run request", can_run);
+                    let button = primary_button(ui, "▶  Run request", can_run, egui::vec2(0.0, 38.0));
                     let button = match blocked {
                         Some(reason) => button.on_hover_text(reason),
                         None => button,
@@ -2561,13 +2579,13 @@ fn card() -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(16, 12))
 }
 
-fn primary_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
+fn primary_button(ui: &mut egui::Ui, text: &str, enabled: bool, least: egui::Vec2) -> egui::Response {
     let fill = if enabled { PRIMARY } else { egui::Color32::from_rgb(0x9d, 0xbd, 0xf7) };
     let button = egui::Button::new(bold(text, 15.0).color(egui::Color32::WHITE))
         .fill(fill)
         .stroke(egui::Stroke::NONE)
         .corner_radius(7.0)
-        .min_size(egui::vec2(0.0, 38.0));
+        .min_size(least);
     let response = ui.add(button);
     // It only looks greyed out; this says so to screen readers and test tools.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, text));
@@ -2702,13 +2720,19 @@ fn method_item(ui: &mut egui::Ui, name: &str, selected: bool, faded: bool) -> eg
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// The search field of the product row.
+/// The least size of Update SDK and Rescan, wide enough for either on every system, so that the
+/// two are the same.
+const HEADER_BUTTON: egui::Vec2 = egui::vec2(142.0, 38.0);
+
+/// The search field of the product row, as tall as the lists beside it.
 fn search_box(ui: &mut egui::Ui, text: &mut String) {
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0_f32, BORDER))
         .corner_radius(6.0)
-        .inner_margin(egui::Margin::symmetric(10, 6))
+        .inner_margin(egui::Margin::symmetric(10, 0))
         .show(ui, |ui| {
+            // The outline adds a point above and below.
+            ui.spacing_mut().interact_size.y -= 2.0;
             ui.horizontal(|ui| {
                 ui.label(RichText::new("🔍").color(SLATE));
                 ui.add(egui::TextEdit::singleline(text).hint_text("Search products").frame(false).desired_width(f32::INFINITY));
@@ -2750,7 +2774,9 @@ fn module_library(module: &str) -> Option<&'static str> {
 fn module_problem(modules: &[crate::sdk::ModuleState], module: &str) -> Option<String> {
     let library = module_library(module)?;
     let state = modules.iter().find(|m| !m.loaded() && m.name.to_ascii_lowercase().starts_with(library))?;
-    Some(format!("{} is not available, so these methods will fail.\n{}", state.name, crate::codes::describe(state.code)))
+    // "Not deployed": the file is not there. On Windows, Update SDK downloads it.
+    let advice = if state.code == -9 && cfg!(windows) { "Press Update SDK to download it.\n" } else { "" };
+    Some(format!("{} is not available, so these methods will fail.\n{advice}{}", state.name, crate::codes::describe(state.code)))
 }
 
 /// The product to select for the list the search and category leave: the current one if it is
@@ -3312,6 +3338,7 @@ mod tests {
             },
         ];
         let problem = module_problem(&modules, "NETWORK SCAN").expect("flagged");
+        assert_eq!(problem.contains("Press Update SDK"), cfg!(windows));
         assert!(problem.contains("libwanetscan.dll") && problem.contains("WAAPI_ERROR_COMPONENT_NOT_DEPLOYED"), "{problem}");
         assert_eq!(module_problem(&modules, "COMPLIANCE"), None);
         assert_eq!(module_problem(&modules, "PRIVACY"), None);

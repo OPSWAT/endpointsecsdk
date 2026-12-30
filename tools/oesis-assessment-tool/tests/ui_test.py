@@ -232,7 +232,7 @@ def flat(text):
 
 def rows():
     """The module and method rows on the left."""
-    return [c for c in every("button") if abs(c.w - 240) < 3]
+    return [c for c in every("button") if abs(c.w - 250) < 3]
 
 
 def combos():
@@ -286,10 +286,10 @@ def checks():
     before = edit(1)
     press(next(r for r in methods if r.name == "GetVersion"))
     check("pressing a method changes the console", one("text", "^GetVersion$") and edit(1) != before, flat(edit(1)))
-    press(one("button", "Example payloads"), "Example payloads")
-    check("Example payloads lists the methods", len(every("button", r"^GetOSInfo   ")) == 1)
+    press(one("button", "Example inputs"), "Example inputs")
+    check("Example inputs lists the methods", len(every("button", r"^GetOSInfo   ")) == 1)
     shot("examples")
-    press(one("button", "Example payloads"))
+    press(one("button", "Example inputs"))
 
     more = next((c for c in every("button") if c.w < 50 and c.h > 28 and not re.search(r"\w", c.name)), None)
     press(more, "the ... menu")

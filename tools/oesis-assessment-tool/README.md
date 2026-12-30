@@ -18,7 +18,7 @@ The home screen is an API console:
 - **Product row:** pick the product the request is for; filter the list by category or search.
   A method that only works with some kinds of product (SetFirewallState needs a firewall, for
   example) shows a warning naming the category, with a button that lists those products.
-- **API Console:** *Example payloads* lists the chosen module's methods and fills **JSON-In**
+- **API Console:** *Example inputs* lists the chosen module's methods and fills **JSON-In**
   with a ready request. Edit it, press **Run request**, and the reply appears in **JSON-Out**.
   A method that changes the endpoint (run, terminate, uninstall, update, delete...) asks first.
   **Documentation** opens the method's page on the OPSWAT documentation site.
