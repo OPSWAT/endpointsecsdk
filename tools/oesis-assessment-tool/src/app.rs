@@ -58,8 +58,11 @@ const SDK_DEBUG_TEXT: &str =
 
 const TITLE: &str = "OESIS Endpoint Assessment Tool";
 
+/// NetscanPerformActiveScan.
+const ACTIVE_SCAN: i64 = 97771;
+
 /// Methods shown on the Device page (only those the catalogue knows are requested).
-const DEVICE_METHODS: &[i64] = &[1, 4, 6, 30001, 30002, 30003, 30004, 30005, 30006];
+const DEVICE_METHODS: &[i64] = &[1, 4, 6, 30001, 30002, 30003, 30004, 30006];
 
 /// How the window starts: which page, and which product to select once detection finishes.
 #[derive(Debug, Default)]
@@ -888,6 +891,11 @@ impl App {
         if entry.id == 30008 {
             text = json!({ "screen_off_timeout": 600, "sleep_timeout": 1800 }).to_string();
         }
+        // One target is enough, and a blank one fails. This computer's own address works anywhere
+        // and sends nothing to a network the user did not choose.
+        if entry.id == ACTIVE_SCAN {
+            text = json!({ "ipv4": "127.0.0.1" }).to_string();
+        }
         // DetectProducts is shown the way the tool's own scan calls it.
         if entry.id == 0 {
             text = json!({ "enable_winget_source": true }).to_string();
@@ -1106,8 +1114,7 @@ impl App {
                         if open {
                             for entry in &module.methods {
                                 let current = self.example.as_deref() == Some(entry.name.as_str());
-                                let note = if entry.deprecated { ", deprecated" } else { "" };
-                                let item = method_item(ui, &entry.name, current, entry.deprecated).on_hover_text(format!("{} (method {}{note})", entry.name, entry.id));
+                                let item = method_item(ui, &entry.name, current).on_hover_text(format!("{} (method {})", entry.name, entry.id));
                                 if current && scroll {
                                     // Just far enough to bring the selected method into view.
                                     item.scroll_to_me(None);
@@ -1888,7 +1895,12 @@ impl App {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label(format!("{} changes the endpoint.", self.catalog.method_label(method)));
+                let effect = if method == ACTIVE_SCAN {
+                    "sends packets to its target to look for devices"
+                } else {
+                    "changes the endpoint"
+                };
+                ui.label(format!("{} {effect}.", self.catalog.method_label(method)));
                 if let Some(product) = self.selected_product().filter(|_| self.catalog.takes_product(method)) {
                     ui.label(format!("Product: {} ({})", product.name, product.signature));
                 }
@@ -2045,7 +2057,7 @@ impl App {
                         .catalog
                         .methods
                         .iter()
-                        .filter(|m| m.group == group)
+                        .filter(|m| m.group == group && !m.deprecated)
                         .filter(|m| needle.is_empty() || m.friendly_name.to_lowercase().contains(&needle) || m.name.to_lowercase().contains(&needle) || m.id.to_string().contains(&needle))
                         .collect();
                     if methods.is_empty() {
@@ -2688,20 +2700,14 @@ fn nav_item(ui: &mut egui::Ui, icon: &str, title: &str, selected: bool, warning:
 /// One method under the open module on the left. A name too long for one line wraps onto a
 /// second, so it is always shown whole. The selected method is blue and bold with a bar at
 /// its left, which sets it apart from the selected module's filled row.
-fn method_item(ui: &mut egui::Ui, name: &str, selected: bool, faded: bool) -> egui::Response {
+fn method_item(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
     const INDENT: f32 = 36.0;
     let font = if selected {
         egui::FontId::new(13.0, egui::FontFamily::Name("bold".into()))
     } else {
         egui::FontId::proportional(13.0)
     };
-    let colour = if selected {
-        BLUE
-    } else if faded {
-        MUTED
-    } else {
-        SLATE
-    };
+    let colour = if selected { BLUE } else { SLATE };
     let width = ui.available_width();
     let galley = ui.painter().layout(name.to_string(), font, colour, (width - INDENT - 6.0).max(60.0));
     let height = (galley.size().y + 10.0).max(26.0);
@@ -3219,6 +3225,9 @@ fn failure_note(code: i64, request: &str) -> Option<String> {
         return None;
     }
     let meaning = match code {
+        -26 if crate::sdk::method_of(request) == Some(ACTIVE_SCAN) => {
+            "The scan could not use its target. Give one: an address (192.168.1.10) or a network (192.168.1.0/24) in ipv4, or a computer name in dns. Leave out the inputs you do not use.".to_string()
+        }
         -1066 => "The driver catalogue does not cover this computer's manufacturer. Virtual machines are not covered.".to_string(),
         -1067 => "The driver catalogue covers this computer's manufacturer, but not this model.".to_string(),
         -1026 => "The SDK does not support this function for the chosen product. Choose another product.".to_string(),
@@ -3421,6 +3430,8 @@ mod tests {
         assert!(failure_note(-1066, "{}").unwrap().contains("Virtual machines are not covered"));
         assert!(failure_note(-20, r#"{"input":{"method":50301,"path":""}}"#).unwrap().ends_with("Fill in: path."));
         assert!(failure_note(-1026, "{}").unwrap().contains("Choose another product"));
+        assert!(failure_note(-26, r#"{"input":{"method":97771,"ipv4":""}}"#).unwrap().contains("192.168.1.0/24"));
+        assert!(!failure_note(-26, r#"{"input":{"method":1}}"#).unwrap().contains("ipv4"));
         assert_eq!(failure_note(-987_654, "{}"), None);
     }
 

@@ -53,6 +53,9 @@ pub struct Method {
     pub out_params: Vec<Param>,
     #[serde(skip, default = "default_group")]
     pub group: Group,
+    /// Superseded: marked as deprecated in the documentation, and left off every list.
+    #[serde(skip)]
+    pub deprecated: bool,
 }
 
 fn default_group() -> Group {
@@ -77,9 +80,6 @@ pub struct ModuleMethod {
     pub name: String,
     #[serde(default)]
     pub operation: Option<String>,
-    /// Marked as deprecated in the documentation.
-    #[serde(default)]
-    pub deprecated: bool,
 }
 
 /// A group of methods as the original tool lists them (OESIS Framework CORE, COMPLIANCE...).
@@ -106,6 +106,9 @@ pub struct Catalog {
 fn retired(id: i64) -> bool {
     matches!(id, 3 | 1032) || (29000..30000).contains(&id) || (80000..90000).contains(&id) || id >= 120000
 }
+
+/// The methods the documentation marks as deprecated, for when its data is not there to say so.
+const DEPRECATED: &[i64] = &[30005, 40002, 50509];
 
 /// The module a method belongs to, from the SDK's method numbering.
 fn home(id: i64) -> &'static str {
@@ -158,7 +161,10 @@ impl Catalog {
     pub fn load() -> Self {
         let parse = |text: &str, group: Group| -> Vec<Method> {
             let mut list: Vec<Method> = serde_json::from_str(text).expect("embedded method definitions");
-            list.iter_mut().for_each(|m| m.group = group);
+            for method in &mut list {
+                method.group = group;
+                method.deprecated = DEPRECATED.contains(&method.id);
+            }
             list
         };
         let mut methods = parse(include_str!("../assets/methods_core.json"), Group::Core);
@@ -193,7 +199,7 @@ impl Catalog {
     /// Rebuilds the method definitions and the module lists from the documentation's data.
     /// The built-in lists only decide which module a method they already know sits in.
     pub fn apply_docs(&mut self, documented: Vec<DocMethod>) {
-        let ids: BTreeSet<i64> = documented.iter().map(|m| m.id).collect();
+        let ids: BTreeSet<i64> = documented.iter().filter(|m| !m.deprecated).map(|m| m.id).collect();
         for module in &mut self.modules {
             module.methods.retain(|entry| ids.contains(&entry.id));
         }
@@ -201,18 +207,14 @@ impl Catalog {
             if doc.no_signature && doc.id >= 100 {
                 self.no_signature.insert(doc.id);
             }
-            if !retired(doc.id) {
-                let listed = self.modules.iter_mut().flat_map(|m| m.methods.iter_mut()).filter(|e| e.id == doc.id).fold(false, |_, entry| {
-                    entry.deprecated = doc.deprecated;
-                    true
-                });
+            if !retired(doc.id) && !doc.deprecated {
+                let listed = self.modules.iter().any(|m| m.methods.iter().any(|e| e.id == doc.id));
                 if !listed {
                     let name = home(doc.id);
                     let entry = ModuleMethod {
                         id: doc.id,
                         name: doc.friendly_name.clone(),
                         operation: None,
-                        deprecated: doc.deprecated,
                     };
                     match self.modules.iter_mut().find(|m| m.name == name) {
                         Some(module) => module.methods.push(entry),
@@ -232,6 +234,7 @@ impl Catalog {
                 in_params: doc.in_params,
                 out_params: doc.out_params,
                 group,
+                deprecated: doc.deprecated,
             };
             match self.methods.iter_mut().find(|m| m.id == method.id) {
                 Some(existing) => *existing = method,
