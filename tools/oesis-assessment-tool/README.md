@@ -22,6 +22,9 @@ The home screen is an API console:
   with a ready request. Edit it, press **Run request**, and the reply appears in **JSON-Out**.
   A method that changes the endpoint (run, terminate, uninstall, update, delete...) asks first.
   **Documentation** opens the method's page on the OPSWAT documentation site.
+  Methods the documentation marks as deprecated are not listed; their requests can still be typed.
+  The example for NetscanPerformActiveScan scans this computer only: put an address, or a network
+  such as `192.168.1.0/24`, in `ipv4` to scan others.
 
 Each product shows its signature ID, the number the SDK knows it by, and its installed version:
 

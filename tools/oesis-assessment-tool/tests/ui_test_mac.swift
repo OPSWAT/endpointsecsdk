@@ -19,8 +19,11 @@ func rect(_ element: AXUIElement) -> [Int] {
     var point = CGPoint.zero, size = CGSize.zero
     if let p = value(element, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &point) }
     if let s = value(element, kAXSizeAttribute) { AXValueGetValue(s as! AXValue, .cgSize, &size) }
-    return [point.x, point.y, size.width, size.height].map { Int($0.rounded()) }
+    // An element that is not laid out can report an endless size, which has no whole number.
+    return [point.x, point.y, size.width, size.height].map { Int(exactly: $0.rounded()) ?? 0 }
 }
+
+let windowButtons = [kAXCloseButtonSubrole, kAXMinimizeButtonSubrole, kAXZoomButtonSubrole, kAXFullScreenButtonSubrole]
 
 func list() -> [[String: Any]] {
     found = []
@@ -29,7 +32,7 @@ func list() -> [[String: Any]] {
         for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
             let role = string(child, kAXRoleAttribute)
             // The window's own close, minimise and zoom buttons are not the tool's.
-            if role == kAXMenuBarRole || !string(child, kAXSubroleAttribute).isEmpty && role == kAXButtonRole && string(child, kAXSubroleAttribute) != "AXToggle" { continue }
+            if role == kAXMenuBarRole || windowButtons.contains(string(child, kAXSubroleAttribute)) { continue }
             let names = [string(child, kAXTitleAttribute), string(child, kAXDescriptionAttribute), role == kAXStaticTextRole ? string(child, kAXValueAttribute) : ""]
             out.append(["id": found.count, "role": role, "name": names.first { !$0.isEmpty } ?? "", "on": value(child, kAXEnabledAttribute) as? Bool ?? true, "rect": rect(child)])
             found.append(child)

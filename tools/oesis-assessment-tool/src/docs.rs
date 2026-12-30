@@ -170,6 +170,22 @@ mod tests {
     }
 
     #[test]
+    fn deprecated_methods_are_not_listed() {
+        let listed = |catalog: &Catalog, id: i64| catalog.modules.iter().any(|m| m.methods.iter().any(|e| e.id == id));
+        let mut catalog = Catalog::load();
+        for id in [30005, 40002, 50509] {
+            assert!(!listed(&catalog, id) && catalog.method(id).is_some_and(|m| m.deprecated), "{id}");
+        }
+        // One the program does not know to be deprecated until the documentation says so.
+        assert!(listed(&catalog, 50503));
+        let methods = r#"{"id":50503,"friendly_name":"M1","deprecated":true},{"id":50505,"friendly_name":"M2"}"#;
+        catalog.apply_docs(parse(&page(methods)).expect("a method list"));
+        assert!(!listed(&catalog, 50503) && listed(&catalog, 50505));
+        // It can still be sent by typing the request.
+        assert!(catalog.method(50503).is_some_and(|m| m.deprecated));
+    }
+
+    #[test]
     fn get_latest_installer_asks_first_only_when_it_downloads() {
         let catalog = Catalog::load();
         let asks = |input: &str| catalog.changes_system(50300, input);

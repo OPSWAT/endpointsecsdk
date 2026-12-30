@@ -65,7 +65,7 @@ try {
   Press $more; $menu = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.Name -match 'Device|License|Call log|modules' })
   Test-That 'the ... menu opens' ($menu.Count -ge 3) (($menu.Name) -join ', ')
   $item = $menu | Where-Object Name -match 'Call log' | Select-Object -First 1
-  if ($item) { Press $item; $homeLink = Get-Controls | Where-Object { $_.Name -like '*Home*' } | Select-Object -First 1; Test-That 'Call log opens' ([bool]$homeLink); if ($homeLink) { Press $homeLink }; Test-That 'Home returns to the console' ([bool](Find-Control Button '*Run request')) }
+  if ($item) { Press $item; $homeLink = Get-Controls | Where-Object { $_.Name -like '*Home*' } | Select-Object -First 1; Test-That 'Call log opens' ([bool]$homeLink); if ($homeLink) { Press $homeLink }; Test-That 'Home returns to the console' ([bool](Find-Control Button '*Run request')) } else { '      SKIP Call log (the menu closed; is someone using the computer?)' }
   # --- after the scan
   $done = Wait-For { Find-Control Text 'Scan complete' } 75
   Test-That 'scan completes' ([bool]$done)
@@ -104,6 +104,11 @@ try {
     Wait-For { $c = @(Get-Calls | Select-Object -Skip $sent); if ($c -match "^$method ") { ,$c } } 60
   }
   $c = Run-Method 'Network scan' 'NetscanGetInterfaceConfiguration'; Test-That 'Network scan lists the interfaces' ("$c" -match 'NetscanGetInterfaceConfiguration \(97770\)\s+code 0 ') ($c -join ' | ')
+  # The example scans this computer only. It asks first, so Run it is pressed as well.
+  Press (Get-Controls | Where-Object { $_.Name -eq 'NetscanPerformActiveScan' -and [Math]::Abs($_.R.Width - 250*$k) -lt 3 } | Select-Object -First 1); Start-Sleep -Milliseconds 600
+  $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request'); Press (Wait-For { Find-Control Button 'Run it' })
+  $c = Wait-For { $c = @(Get-Calls | Select-Object -Skip $sent); if ($c -match '^NetscanPerformActiveScan ') { ,$c } } 30
+  Test-That 'the active scan example works as given' ("$c" -match 'NetscanPerformActiveScan \(97771\)\s+code 0 ') ($c -join ' | ')
   $c = Run-Method 'Patch management' 'DetectDriverFirmwarePatches'
   # -1066 and -1067: the driver catalogue does not cover this make or model.
   Test-That 'driver patch detection loads its data and answers' ("$c" -match 'LoadDriverFirmwareDatabase.*code 0 ' -and "$c" -match 'Patches \(50902\)\s+code (0|-1066|-1067) ') ($c -join ' | ')
@@ -121,7 +126,8 @@ try {
   # The product list stays open after an automated choice; press it again to close it.
   if (@(Get-Controls | Where-Object Name -match '\(\d+\)   ').Count -gt 3) { Press (Get-Controls | Where-Object { $_.Type -eq 'ComboBox' } | Sort-Object { $_.R.Left } | Select-Object -First 1); Start-Sleep -Milliseconds 500 }
   Save-Shot 'category'
-  Open-Method 'Vulnerability' 'GetSystemVulnerabilities'
+  Open-Method 'Vulnerability' 'GetProductVulnerabilities'
+  Test-That 'a deprecated method is not listed' (-not (Get-Controls | Where-Object Name -eq 'GetSystemVulnerabilities'))
   Test-That 'there is no warning about modules' (-not (Get-Controls | Where-Object Name -match 'modules? not available|partly set up'))
   $link = Get-Controls | Where-Object Name -like 'Files needed: *' | Select-Object -First 1; Test-That 'the console totals the files needed' ($link.Name -match 'Files needed: \d+ files, [\d.]+ MB$') $link.Name
   Press $link; $shown = Wait-For { Get-Controls | Where-Object Name -like 'Patch management: * files, *' }; Test-That 'Files needed lists every group' ([bool]$shown) $shown.Name; Save-Shot 'files'

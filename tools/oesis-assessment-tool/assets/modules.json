@@ -245,10 +245,6 @@
     "name": "TerminateProduct"
    },
    {
-    "id": 40002,
-    "name": "Eliminate"
-   },
-   {
     "id": 40003,
     "name": "Restore"
    }
@@ -280,10 +276,6 @@
    {
     "id": 30011,
     "name": "GetGeoLocation"
-   },
-   {
-    "id": 30005,
-    "name": "GetDevicePasswordProtectionState"
    },
    {
     "id": 30007,
@@ -402,10 +394,6 @@
    {
     "id": 50703,
     "name": "QueryHashVuln"
-   },
-   {
-    "id": 50509,
-    "name": "GetSystemVulnerabilities"
    },
    {
     "id": 50520,

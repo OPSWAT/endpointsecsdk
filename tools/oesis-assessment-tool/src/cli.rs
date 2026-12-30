@@ -306,7 +306,7 @@ fn run_inner(args: &[String]) -> Result<i32, Failure> {
             return Ok(0);
         }
         Plan::Methods => {
-            for m in &catalog.methods {
+            for m in catalog.methods.iter().filter(|m| !m.deprecated) {
                 println!("{:>6}  {:<34} {}", m.id, m.friendly_name, m.name);
             }
             return Ok(0);

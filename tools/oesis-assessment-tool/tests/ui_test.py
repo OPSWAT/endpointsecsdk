@@ -345,7 +345,8 @@ def checks():
     if len(product_rows()) > 3:  # The product list stays open after an automated choice.
         press(combos()[0])
     shot("category")
-    open_method("Vulnerability", "GetSystemVulnerabilities")
+    open_method("Vulnerability", "GetProductVulnerabilities")
+    check("a deprecated method is not listed", not any(r.name == "GetSystemVulnerabilities" for r in rows()))
     check("there is no warning about modules", not one(None, r"modules? not available|partly set up"))
     link = one(None, r"^Files needed: ")
     check("the console totals the files needed", link and re.search(r"^Files needed: \d+ files, [\d.]+ MB", link.name), link and link.name)
@@ -402,7 +403,8 @@ def checks():
     time.sleep(1)
     check("log: pressing Run while off sends nothing", len(calls()) == sent)
     press(rescan())
-    check("Rescan starts a scan", wait(lambda: not ui.is_on(rescan()), 5))
+    # A quick scan can be over before the button is looked at; then the log shows it.
+    check("Rescan starts a scan", wait(lambda: not ui.is_on(rescan()) or any(c.startswith("DetectProducts") for c in calls()[sent:]), 5))
     found = wait(lambda: [c for c in calls()[sent:] if c.startswith("DetectProducts")], 40) or []
     check("log: Rescan sent one DetectProducts", len(found) == 1, len(found))
     check("tool still running at the end", tool.poll() is None)
