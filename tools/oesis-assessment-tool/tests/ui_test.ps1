@@ -53,14 +53,14 @@ try {
   if (-not (Wait-For { Find-Control Button '*Run request' })) { throw 'the console did not appear' }
   # --- while the scan runs
   Test-That 'Rescan is off during a scan' ([bool](Wait-For { -not (Find-Control Button '*Rescan*').On } 8))
-  $methods = @(Get-Controls | Where-Object { [Math]::Abs($_.R.Width - 240*$k) -lt 3 -and [Math]::Abs($_.R.Height - 27*$k) -lt 3 })
+  $methods = @(Get-Controls | Where-Object { [Math]::Abs($_.R.Width - 250*$k) -lt 3 -and [Math]::Abs($_.R.Height - 27*$k) -lt 3 })
   Test-That 'method list has names for automation and screen readers' (@($methods | Where-Object Name).Count -gt 0) "$($methods.Count) methods"
   if ($methods.Count -lt 15) { throw "only $($methods.Count) methods found" }
   $before = Edit-Text 1; Press ($methods | Where-Object Name -eq 'GetVersion')
   $isVersion = [bool](Find-Control Text 'GetVersion')
   Test-That 'pressing a method changes the console' ($isVersion -and (Edit-Text 1) -ne $before) ((Edit-Text 1) -replace '\s+',' ')
-  Press (Find-Control Button '*Example payloads'); $n=@(Find-Control Button 'GetOSInfo   *').Count; Test-That 'Example payloads lists the methods' ($n -eq 1); Save-Shot 'ui-examples'
-  Press (Find-Control Button '*Example payloads')
+  Press (Find-Control Button '*Example inputs*'); $n=@(Find-Control Button 'GetOSInfo   *').Count; Test-That 'Example inputs lists the methods' ($n -eq 1); Save-Shot 'ui-examples'
+  Press (Find-Control Button '*Example inputs*')
   $more = Get-Controls | Where-Object { $_.Type -eq 'Button' -and [Math]::Abs($_.R.Width - 36*$k) -lt 3 } | Select-Object -First 1
   Press $more; $menu = @(Get-Controls | Where-Object { $_.Type -eq 'Button' -and $_.Name -match 'Device|License|Call log|modules' })
   Test-That 'the ... menu opens' ($menu.Count -ge 3) (($menu.Name) -join ', ')
@@ -99,7 +99,7 @@ try {
   # Read-only calls that need a library or data file of their own (Update SDK fetches them).
   function Run-Method($module, $method) {
     Press (Get-Controls | Where-Object Name -like "$module*" | Select-Object -First 1)
-    Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 })
+    Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 250*$k) -lt 3 } | Select-Object -First 1 })
     $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request')
     Wait-For { $c = @(Get-Calls | Select-Object -Skip $sent); if ($c -match "^$method ") { ,$c } } 60
   }
@@ -111,8 +111,8 @@ try {
   function Open-Method($module, $method) {
     $group = Get-Controls | Where-Object Name -like "$module*" | Select-Object -First 1; if (-not $group) { throw "no group '$module' on the left" }
     Press $group
-    $row = Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 }
-    if (-not $row) { throw "no '$method' under '$module' ($($group.Name)); shown: $((Get-Controls | Where-Object { [Math]::Abs($_.R.Width - 240*$k) -lt 3 }).Name -join ', ')" }
+    $row = Wait-For { Get-Controls | Where-Object { $_.Name -eq $method -and [Math]::Abs($_.R.Width - 250*$k) -lt 3 } | Select-Object -First 1 }
+    if (-not $row) { throw "no '$method' under '$module' ($($group.Name)); shown: $((Get-Controls | Where-Object { [Math]::Abs($_.R.Width - 250*$k) -lt 3 }).Name -join ', ')" }
     Press $row
     Start-Sleep -Milliseconds 800
   }
@@ -140,7 +140,7 @@ try {
   Test-That 'the power example has something to set' ($t -match '"sleep_timeout":\s*\d+') $t
   # A method that names its own inputs must still be sent for the chosen product.
   Press (Get-Controls | Where-Object Name -like 'Patch management*' | Select-Object -First 1)
-  Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq 'GetLatestInstaller' -and [Math]::Abs($_.R.Width - 240*$k) -lt 3 } | Select-Object -First 1 })
+  Press (Wait-For { Get-Controls | Where-Object { $_.Name -eq 'GetLatestInstaller' -and [Math]::Abs($_.R.Width - 250*$k) -lt 3 } | Select-Object -First 1 })
   Test-That 'GetLatestInstaller is sent for the product' ((Edit-Text 1) -match ('"signature": ' + $sig + '\b')) ((Edit-Text 1) -replace '\s+',' ')
   $sent = @(Get-Calls).Count; Press (Find-Control Button '*Run request')
   $call = Wait-For { @(Get-Calls | Select-Object -Skip $sent) -match '^GetLatestInstaller' } 30
